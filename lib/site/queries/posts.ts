@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { must, siteDb } from "../client";
+import { must, readAll, siteDb } from "../client";
 import { tags } from "../tags";
 import type { Availability, Correction, Movie, Post, PostCardData, PostSource } from "../types";
 
@@ -37,18 +37,22 @@ export async function listPosts(opts: { category?: string; page?: number; limit?
   return { posts: await withMovies(rows), total: res.count ?? rows.length };
 }
 
-/** Home: the latest featured post (else the latest) leads; up to 4 more follow. */
+/** Home: the latest featured post (else the latest post) leads; the 4 newest other posts follow. */
 export async function homeStories(): Promise<{ top: PostCardData | null; more: PostCardData[] }> {
   "use cache";
   cacheTag(tags.home, tags.postsList);
   cacheLife("days");
-  const rows = must(
-    await siteDb().from("posts").select(CARD_COLUMNS).order("published_at", { ascending: false }).limit(12),
-    "latest posts",
-  ) as Omit<PostCardData, "movie">[];
-  const cards = await withMovies(rows);
-  const top = cards.find((c) => c.featured) ?? cards[0] ?? null;
-  return { top, more: cards.filter((c) => c !== top).slice(0, 4) };
+  const db = siteDb();
+  const [featuredRes, latestRes] = await Promise.all([
+    db.from("posts").select(CARD_COLUMNS).eq("featured", true).order("published_at", { ascending: false }).limit(1),
+    db.from("posts").select(CARD_COLUMNS).order("published_at", { ascending: false }).limit(5),
+  ]);
+  const featured = must(featuredRes, "the featured post") as Omit<PostCardData, "movie">[];
+  const latest = must(latestRes, "latest posts") as Omit<PostCardData, "movie">[];
+  const lead = featured[0] ?? latest[0] ?? null;
+  if (!lead) return { top: null, more: [] };
+  const cards = await withMovies([lead, ...latest.filter((r) => r.id !== lead.id).slice(0, 4)]);
+  return { top: cards[0], more: cards.slice(1) };
 }
 
 export type PostPage = {
@@ -142,7 +146,14 @@ export async function postsForFeeds(opts: { since?: string; limit?: number } = {
   "use cache";
   cacheTag(tags.postsList, tags.sitemap);
   cacheLife("hours");
-  let q = siteDb().from("posts").select("id, slug, title, answer_line, excerpt, published_at, modified_at, category_name, noindex, canonical_url, language");
-  if (opts.since) q = q.gte("published_at", opts.since);
-  return must(await q.order("published_at", { ascending: false }).limit(opts.limit ?? 45000), "posts") as FeedPost[];
+  const db = siteDb();
+  return readAll<FeedPost>(
+    (from, to) => {
+      let q = db.from("posts").select("id, slug, title, answer_line, excerpt, published_at, modified_at, category_name, noindex, canonical_url, language");
+      if (opts.since) q = q.gte("published_at", opts.since);
+      return q.order("published_at", { ascending: false }).order("id").range(from, to);
+    },
+    "posts",
+    opts.limit ?? 45000,
+  );
 }

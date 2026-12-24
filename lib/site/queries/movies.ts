@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { must, siteDb } from "../client";
+import { must, readAll, siteDb } from "../client";
 import { tags } from "../tags";
 import type { Availability, Correction, Credit, Movie, MovieCardData, MovieSource, PostCardData } from "../types";
 
@@ -92,5 +92,10 @@ export async function moviesForSitemap(): Promise<FeedMovie[]> {
   "use cache";
   cacheTag(tags.moviesList, tags.sitemap);
   cacheLife("hours");
-  return must(await siteDb().from("movies").select("slug, modified_at, noindex, canonical_url").order("published_at", { ascending: false }).limit(45000), "movies") as FeedMovie[];
+  const db = siteDb();
+  return readAll<FeedMovie>(
+    (from, to) => db.from("movies").select("slug, modified_at, noindex, canonical_url").order("published_at", { ascending: false }).order("id").range(from, to),
+    "movies",
+    45000,
+  );
 }

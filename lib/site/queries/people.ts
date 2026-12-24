@@ -1,6 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
-import { must, siteDb } from "../client";
+import { must, readAll, siteDb } from "../client";
 import { tags } from "../tags";
 import type { Credit, Person, PostCardData } from "../types";
 
@@ -51,18 +51,35 @@ export async function peopleForSitemap(): Promise<PersonPage[]> {
   cacheTag(tags.sitemap);
   cacheLife("hours");
   const db = siteDb();
-  const people = must(await db.from("people").select("*").limit(45000), "people") as Person[];
+  const people = await readAll<Person>((from, to) => db.from("people").select("*").order("id").range(from, to), "people", 45000);
   if (!people.length) return [];
-  const ids = people.map((p) => p.id);
-  const [credits, links] = await Promise.all([
-    db.from("movie_credits").select("person_id, movie_id").in("person_id", ids),
-    db.from("post_people").select("person_id, post_id").in("person_id", ids),
+  // All credit and post links, paged (an .in() over every person id would overflow the URL).
+  const [c, l] = await Promise.all([
+    readAll<{ person_id: string; movie_id: string }>(
+      (from, to) => db.from("movie_credits").select("person_id, movie_id").order("person_id").order("movie_id").order("role").range(from, to),
+      "credits",
+      500_000,
+    ),
+    readAll<{ person_id: string; post_id: string }>(
+      (from, to) => db.from("post_people").select("person_id, post_id").order("person_id").order("post_id").range(from, to),
+      "linked posts",
+      500_000,
+    ),
   ]);
-  const c = must(credits, "credits") as { person_id: string; movie_id: string }[];
-  const l = must(links, "linked posts") as { person_id: string; post_id: string }[];
+  const group = <T extends { person_id: string }>(rows: T[]) => {
+    const m = new Map<string, T[]>();
+    for (const r of rows) {
+      const list = m.get(r.person_id);
+      if (list) list.push(r);
+      else m.set(r.person_id, [r]);
+    }
+    return m;
+  };
+  const credits = group(c);
+  const posts = group(l);
   return people.map((person) => ({
     person,
-    credits: c.filter((x) => x.person_id === person.id) as unknown as Credit[],
-    posts: l.filter((x) => x.person_id === person.id) as unknown as PostCardData[],
+    credits: (credits.get(person.id) ?? []) as unknown as Credit[],
+    posts: (posts.get(person.id) ?? []) as unknown as PostCardData[],
   }));
 }

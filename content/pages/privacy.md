@@ -20,7 +20,7 @@ Videos and posts from YouTube, Instagram, X and Spotify load only when you tap t
 
 ## Your rights
 
-Under India's Digital Personal Data Protection Act, 2023, you can ask what personal data we hold about you, ask us to correct or delete it, and complain to us. Write to {email}.
+India's Digital Personal Data Protection Act, 2023 will give you the right to ask what personal data we hold about you, to have it corrected or deleted, and to complain to us. Those sections of the Act are not in force yet. Until they are, we offer the same requests voluntarily: write to {email}.
 
 ## Changes
 

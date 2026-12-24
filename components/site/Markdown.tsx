@@ -31,6 +31,9 @@ function textOf(node: unknown): string {
   return (n.children ?? []).map(textOf).join("");
 }
 
+/** Backslash-escapes Markdown punctuation (CommonMark) so labels stay literal text. */
+const escapeMd = (text: string) => text.replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
+
 /** "king-2026" → "King 2026", for links whose target isn't published. */
 const slugWords = (slug: string) => slug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -41,13 +44,22 @@ const slugWords = (slug: string) => slug.replace(/-/g, " ").replace(/\b\w/g, (c)
 export function applyRefs(md: string, refs: RefMap): string {
   return md.replace(REF_RE, (_all, type: string, slug: string, labelText?: string) => {
     const hit = refs[`${type}:${slug}`];
-    const text = (labelText?.trim() || hit?.title || slugWords(slug)).replace(/[[\]]/g, "");
+    const text = escapeMd(labelText?.trim() || hit?.title || slugWords(slug));
     return hit ? `[${text}](${hit.path})` : text;
   });
 }
 
 /** Shared Markdown renderer: GFM, embeds for allowlisted URLs alone on a line, internal links. */
 export function Markdown({ source, refs = {}, allowlist, embedTitle = "Video", className = "prose-site" }: { source: string; refs?: RefMap; allowlist: string[]; embedTitle?: string; className?: string }) {
+  // One registry per render: a repeated heading gets "-1", "-2", ...
+  const used = new Set<string>();
+  const headingId = (node: unknown) => {
+    const base = slugify(textOf(node)) || "section";
+    let id = base;
+    for (let i = 1; used.has(id); i++) id = `${base}-${i}`;
+    used.add(id);
+    return id;
+  };
   const components: Components = {
     p({ node, children }) {
       const only = node?.children.length === 1 ? node.children[0] : null;
@@ -72,10 +84,10 @@ export function Markdown({ source, refs = {}, allowlist, embedTitle = "Video", c
       return internal ? <a href={href}>{children}</a> : <a href={href} rel="noopener">{children}</a>;
     },
     h2({ node, children }) {
-      return <h2 id={slugify(textOf(node))}>{children}</h2>;
+      return <h2 id={headingId(node)}>{children}</h2>;
     },
     h3({ node, children }) {
-      return <h3 id={slugify(textOf(node))}>{children}</h3>;
+      return <h3 id={headingId(node)}>{children}</h3>;
     },
     table({ children }) {
       return (

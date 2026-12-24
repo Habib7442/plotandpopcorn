@@ -43,7 +43,7 @@ export function Header({ siteName }: { siteName: string }) {
 
   return (
     <header
-      className={`sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 ${hidden && !menuOpen && !searchOpen ? "-translate-y-full" : ""}`}
+      className={`sticky top-0 z-40 border-b border-border bg-bg/95 backdrop-blur transition-transform duration-200 ${hidden && !menuOpen && !searchOpen ? "-translate-y-full md:translate-y-0" : ""}`}
       onFocus={() => setHidden(false)}
     >
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-2 px-4">

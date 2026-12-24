@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { WebPage, WithContext } from "schema-dts";
@@ -10,6 +11,7 @@ import { buildMetadata, pageTitle } from "@/lib/site/seo";
 import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { JsonLd } from "@/components/site/JsonLd";
 import { Markdown } from "@/components/site/Markdown";
+import { PageSkeleton } from "@/components/site/PageSkeleton";
 
 type Props = PageProps<"/[page]">;
 
@@ -26,7 +28,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return buildMetadata({ title: pageTitle(p.title, s.site_name), description: p.description, path: paths.page(p.slug) });
 }
 
-export default async function TrustPage({ params }: Props) {
+export default function TrustPage({ params }: Props) {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <TrustBody params={params} />
+    </Suspense>
+  );
+}
+
+async function TrustBody({ params }: Pick<Props, "params">) {
   const { page } = await params;
   const s = await getSettings();
   const p = await getTrustPage(page, s);

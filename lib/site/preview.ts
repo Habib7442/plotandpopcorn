@@ -1,6 +1,7 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { must } from "./client";
 import type { MoviePage } from "./queries/movies";
 import type { PersonPage } from "./queries/people";
 import type { PostPage } from "./queries/posts";
@@ -31,11 +32,10 @@ async function checkToken(db: Db, type: PreviewType, token: string): Promise<str
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   const hash = tokenHash(token);
   if (!hash) return null;
-  const { data } = await db
-    .from("preview_tokens")
-    .select("entity_id, entity_type, expires_at, revoked_at")
-    .eq("token_hash", hash)
-    .maybeSingle();
+  const data = must(
+    await db.from("preview_tokens").select("entity_id, entity_type, expires_at, revoked_at").eq("token_hash", hash).maybeSingle(),
+    "the preview link",
+  );
   if (!data || data.entity_type !== type || data.revoked_at || new Date(data.expires_at).getTime() <= Date.now()) return null;
   return data.entity_id as string;
 }
@@ -45,7 +45,7 @@ type MediaRow = { id: string; sanity_url: string; width: number; height: number;
 
 async function mediaMap(db: Db, ids: (string | null | undefined)[]): Promise<(id: string | null | undefined) => Media> {
   const want = [...new Set(ids.filter((x): x is string => Boolean(x)))];
-  const rows = want.length ? (((await db.from("media").select(MEDIA_COLUMNS).in("id", want)).data ?? []) as MediaRow[]) : [];
+  const rows = want.length ? (must(await db.from("media").select(MEDIA_COLUMNS).in("id", want), "images") as MediaRow[]) : [];
   const byId = new Map(rows.map((m) => [m.id, m]));
   return (id) => {
     const m = id ? byId.get(id) : undefined;
@@ -70,7 +70,7 @@ export async function previewPost(token: string): Promise<PostPage | null> {
   const db = serviceDb();
   const id = await checkToken(db, "post", token);
   if (!id) return null;
-  const { data: p } = await db.from("posts").select("*, categories(name, slug)").eq("id", id).maybeSingle();
+  const p = must(await db.from("posts").select("*, categories(name, slug)").eq("id", id).maybeSingle(), "the draft post");
   if (!p) return null;
   const media = await mediaMap(db, [p.cover_media_id, p.og_image_id]);
   const cat = p.categories as { name: string; slug: string } | null;
@@ -83,11 +83,14 @@ export async function previewPost(token: string): Promise<PostPage | null> {
     cover: media(p.cover_media_id),
     og_image: media(p.og_image_id ?? p.cover_media_id),
   };
-  const [{ data: src }, { data: pm }, { data: pp }] = await Promise.all([
+  const [srcRes, pmRes, ppRes] = await Promise.all([
     db.from("post_sources").select("position, claim, checked_on, sources(url, publisher, page_title, source_type, archived_url)").eq("post_id", id).order("position"),
     db.from("post_movies").select("is_primary, movies(id, slug, title, year)").eq("post_id", id),
     db.from("post_people").select("people(id, slug, name)").eq("post_id", id),
   ]);
+  const src = must(srcRes, "sources");
+  const pm = must(pmRes, "linked movies");
+  const pp = must(ppRes, "linked people");
   const sources: PostSource[] = (src ?? []).map((s) => ({ position: s.position, claim: s.claim, checked_on: s.checked_on, ...(s.sources as unknown as Omit<PostSource, "position" | "claim" | "checked_on">) }));
   const movies = (pm ?? [])
     .map((m) => {
@@ -102,7 +105,7 @@ export async function previewPost(token: string): Promise<PostPage | null> {
   let primary: Movie | null = null;
   let availability: Availability[] = [];
   if (movies[0]) {
-    const { data: m } = await db.from("movies").select("*").eq("id", movies[0].movie_id).maybeSingle();
+    const m = must(await db.from("movies").select("*").eq("id", movies[0].movie_id).maybeSingle(), "the linked movie");
     if (m) {
       primary = toMovie(m, await mediaMap(db, [m.poster_media_id, m.backdrop_media_id, m.og_image_id]));
       availability = await previewAvailability(db, m.id);
@@ -112,12 +115,14 @@ export async function previewPost(token: string): Promise<PostPage | null> {
 }
 
 async function previewAvailability(db: Db, movieId: string): Promise<Availability[]> {
-  const { data } = await db
-    .from("availability")
-    .select("movie_id, type, region, title_url, verified_on, platforms(name, slug, website_domain, logo_media_id), sources(url, publisher)")
-    .eq("movie_id", movieId)
-    .eq("is_live", true);
-  const rows = data ?? [];
+  const rows = must(
+    await db
+      .from("availability")
+      .select("movie_id, type, region, title_url, verified_on, platforms(name, slug, website_domain, logo_media_id), sources(url, publisher)")
+      .eq("movie_id", movieId)
+      .eq("is_live", true),
+    "where to watch",
+  ) ?? [];
   const media = await mediaMap(db, rows.map((r) => (r.platforms as unknown as { logo_media_id: string | null } | null)?.logo_media_id));
   return rows.map((r) => {
     const pl = r.platforms as unknown as { name: string; slug: string; website_domain: string | null; logo_media_id: string | null } | null;
@@ -142,13 +147,15 @@ export async function previewMovie(token: string): Promise<MoviePage | null> {
   const db = serviceDb();
   const id = await checkToken(db, "movie", token);
   if (!id) return null;
-  const { data: m } = await db.from("movies").select("*").eq("id", id).maybeSingle();
+  const m = must(await db.from("movies").select("*").eq("id", id).maybeSingle(), "the draft movie");
   if (!m) return null;
   const movie = toMovie(m, await mediaMap(db, [m.poster_media_id, m.backdrop_media_id, m.og_image_id]));
-  const [{ data: src }, { data: cr }] = await Promise.all([
+  const [srcRes, crRes] = await Promise.all([
     db.from("movie_sources").select("field, claim, checked_on, position, sources(url, publisher, source_type)").eq("movie_id", id).order("position"),
     db.from("movie_credits").select("person_id, role, character_name, billing_order, people(name, slug, status)").eq("movie_id", id).order("billing_order"),
   ]);
+  const src = must(srcRes, "sources");
+  const cr = must(crRes, "credits");
   const credits: Credit[] = (cr ?? []).map((c) => {
     const pe = c.people as unknown as { name: string; slug: string; status: string };
     return {
@@ -181,15 +188,18 @@ export async function previewPerson(token: string): Promise<PersonPage | null> {
   const db = serviceDb();
   const id = await checkToken(db, "person", token);
   if (!id) return null;
-  const { data: p } = await db.from("people").select("*").eq("id", id).maybeSingle();
+  const p = must(await db.from("people").select("*").eq("id", id).maybeSingle(), "the draft person");
   if (!p) return null;
   const media = await mediaMap(db, [p.image_media_id, p.og_image_id]);
   const person: Person = { ...(p as unknown as Person), image: media(p.image_media_id), og_image: media(p.og_image_id ?? p.image_media_id) };
-  const { data: cr } = await db
-    .from("movie_credits")
-    .select("movie_id, role, character_name, billing_order, movies!inner(slug, title, year, kind, release_date_india, release_status, status)")
-    .eq("person_id", id)
-    .eq("movies.status", "published");
+  const cr = must(
+    await db
+      .from("movie_credits")
+      .select("movie_id, role, character_name, billing_order, movies!inner(slug, title, year, kind, release_date_india, release_status, status)")
+      .eq("person_id", id)
+      .eq("movies.status", "published"),
+    "credits",
+  );
   const credits: Credit[] = (cr ?? []).map((c) => {
     const mv = c.movies as unknown as { slug: string; title: string; year: number; kind: string; release_date_india: string | null; release_status: string };
     return {

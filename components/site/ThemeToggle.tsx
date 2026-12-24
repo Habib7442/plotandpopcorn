@@ -7,38 +7,58 @@ const ORDER: Theme[] = ["system", "light", "dark"];
 const LABEL: Record<Theme, string> = { system: "Theme: system", light: "Theme: light", dark: "Theme: dark" };
 
 const listeners = new Set<() => void>();
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+// The selection lives in memory; localStorage is only best-effort persistence,
+// so the control still cycles through all three modes when storage is blocked.
+let current: Theme | null = null;
+
 function read(): Theme {
+  if (current) return current;
   try {
     const t = localStorage.getItem("theme");
-    return t === "light" || t === "dark" ? t : "system";
+    current = t === "light" || t === "dark" ? t : "system";
   } catch {
-    return "system";
+    current = "system";
   }
+  return current;
 }
+
 function apply(theme: Theme) {
-  const dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = theme === "dark" || (theme === "system" && matchMedia(DARK_QUERY).matches);
   document.documentElement.classList.toggle("dark", dark);
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  // Follow the OS setting live, but only while the choice is "system".
+  const mq = matchMedia(DARK_QUERY);
+  const onChange = () => {
+    if (read() === "system") apply("system");
+  };
+  mq.addEventListener("change", onChange);
+  return () => {
+    listeners.delete(cb);
+    mq.removeEventListener("change", onChange);
+  };
+}
+
+function select(theme: Theme) {
+  current = theme;
+  try {
+    if (theme === "system") localStorage.removeItem("theme");
+    else localStorage.setItem("theme", theme);
+  } catch {}
+  apply(theme);
+  listeners.forEach((l) => l());
 }
 
 /** Light / dark / system, stored in localStorage (not a cookie). */
 export function ThemeToggle() {
-  const theme = useSyncExternalStore(
-    (cb) => {
-      listeners.add(cb);
-      return () => listeners.delete(cb);
-    },
-    read,
-    () => "system" as Theme,
-  );
+  const theme = useSyncExternalStore(subscribe, read, () => "system" as Theme);
 
   function next() {
-    const t = ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length];
-    try {
-      if (t === "system") localStorage.removeItem("theme");
-      else localStorage.setItem("theme", t);
-    } catch {}
-    apply(t);
-    listeners.forEach((l) => l());
+    select(ORDER[(ORDER.indexOf(theme) + 1) % ORDER.length]);
   }
 
   return (

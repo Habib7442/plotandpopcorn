@@ -21,12 +21,16 @@ export async function POST(request: Request) {
   if (!secretOk(request.headers.get("x-revalidate-secret"))) {
     return Response.json({ ok: false, error: "unauthorised" }, { status: 401 });
   }
-  let body: { paths?: unknown; tags?: unknown };
+  let parsed: unknown;
   try {
-    body = await request.json();
+    parsed = await request.json();
   } catch {
     return Response.json({ ok: false, error: "invalid JSON" }, { status: 400 });
   }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return Response.json({ ok: false, error: "body must be an object" }, { status: 400 });
+  }
+  const body = parsed as { paths?: unknown; tags?: unknown };
   const paths = (Array.isArray(body.paths) ? body.paths : []).filter((p): p is string => typeof p === "string" && PATH_RE.test(p)).slice(0, 100);
   const given = (Array.isArray(body.tags) ? body.tags : []).filter((t): t is string => typeof t === "string" && isKnownTag(t)).slice(0, 100);
   if (paths.length === 0 && given.length === 0) {

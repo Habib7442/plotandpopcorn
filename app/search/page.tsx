@@ -26,7 +26,8 @@ async function Results({ searchParams }: Pick<Props, "searchParams">) {
   const raw = (await searchParams).q;
   const q = typeof raw === "string" ? raw.trim() : "";
   if (!q) return null;
-  if (q.length < 2 || q.length > 80) return <p className="mt-6">Type at least 2 letters.</p>;
+  if (q.length < 2) return <p className="mt-6">Type at least 2 letters.</p>;
+  if (q.length > 80) return <p className="mt-6">That search is too long. Use 80 characters or fewer.</p>;
   const hits = await search(q);
   if (hits.length === 0) {
     const { movies } = await listMovies({ page: 1 });
