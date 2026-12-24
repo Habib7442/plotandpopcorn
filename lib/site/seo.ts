@@ -36,12 +36,13 @@ export function buildMetadata(o: {
     ? [{ url: o.image.url, width: o.image.width, height: o.image.height, alt: o.image.alt }]
     : o.fallbackImage
       ? [{ url: absoluteUrl(o.fallbackImage), width: 1200, height: 630, alt: o.title }]
-      : undefined;
+      : [DEFAULT_OG_IMAGE];
   const index = IS_PRODUCTION && !o.noindex;
   return {
     title: o.title,
     description: o.description,
-    alternates: { canonical: url },
+    // Repeats the layout's feed link: a page's `alternates` replaces the layout's whole block.
+    alternates: { canonical: url, types: { "application/rss+xml": [{ url: "/feed.xml", title: "PlotandPopcorn news" }] } },
     robots: index
       ? { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } }
       : { index: false, follow: true },
@@ -51,13 +52,16 @@ export function buildMetadata(o: {
       url,
       type: o.ogType === "video.movie" ? "video.movie" : (o.ogType ?? "website"),
       locale: "en_IN",
-      ...(images ? { images } : {}),
+      images,
       ...(o.ogType === "article"
         ? { publishedTime: o.publishedTime ?? undefined, modifiedTime: o.modifiedTime ?? undefined, section: o.section }
         : {}),
     },
-    twitter: { card: "summary_large_image", title: o.title, description: o.description, ...(images ? { images: images.map((i) => i.url) } : {}) },
+    twitter: { card: "summary_large_image", title: o.title, description: o.description, images: images.map((i) => i.url) },
   };
 }
+
+/** The site-wide share image (public/og_image.jpg), for pages with no image of their own. */
+export const DEFAULT_OG_IMAGE = { url: absoluteUrl("/og_image.jpg"), width: 1200, height: 630, alt: "PlotandPopcorn: what to watch tonight" };
 
 export const NOT_FOUND_METADATA: Metadata = { title: "Page not found", robots: { index: false, follow: true } };

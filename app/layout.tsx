@@ -22,7 +22,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: `${s.site_name}: what to watch tonight`, template: `%s` },
     description: s.tagline ?? undefined,
     applicationName: s.site_name,
-    openGraph: { siteName: s.site_name, locale: "en_IN", type: "website", images: [{ url: "/og_image.png", width: 1200, height: 630, alt: s.site_name }] },
+    openGraph: { siteName: s.site_name, locale: "en_IN", type: "website", images: [{ url: "/og_image.jpg", width: 1200, height: 630, alt: s.site_name }] },
     twitter: { card: "summary_large_image" },
     robots: IS_PRODUCTION
       ? { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 } }
