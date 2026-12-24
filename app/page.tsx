@@ -3,10 +3,12 @@ import type { Metadata } from "next";
 import type { Organization, WebSite, WithContext } from "schema-dts";
 import { homeStories } from "@/lib/site/queries/posts";
 import { getSettings } from "@/lib/site/queries/settings";
+import { listMovies } from "@/lib/site/queries/movies";
 import { absoluteUrl } from "@/lib/site/env";
 import { paths } from "@/lib/site/paths";
 import { buildMetadata, description } from "@/lib/site/seo";
 import { PostCard } from "@/components/site/PostCard";
+import { MovieCard } from "@/components/site/MovieCard";
 import { JsonLd } from "@/components/site/JsonLd";
 import { TRUST_LINKS } from "@/components/site/Footer";
 
@@ -24,7 +26,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** Home (public prd 9.1). Week-based sections arrive with admin Phase 2 and 3. */
 export default async function HomePage() {
-  const [s, { top, more }] = await Promise.all([getSettings(), homeStories()]);
+  const [s, { top, more }, { movies }] = await Promise.all([getSettings(), homeStories(), listMovies({ page: 1 })]);
   const ld: WithContext<WebSite | Organization>[] = [
     { "@context": "https://schema.org", "@type": "WebSite", name: s.site_name, url: absoluteUrl("/") },
     {
@@ -38,7 +40,7 @@ export default async function HomePage() {
   ];
 
   return (
-    <div className="mx-auto max-w-[1200px] px-4 pt-6">
+    <div className="mx-auto max-w-[1200px] px-4 pt-6 pb-4 md:pt-8">
       <h1 className="sr-only">{s.site_name}: what to watch tonight</h1>
 
       {!top ? (
@@ -57,28 +59,47 @@ export default async function HomePage() {
           </ul>
         </section>
       ) : (
-        <div className="grid gap-10 lg:grid-cols-[1.6fr_1fr]">
+        <div className="space-y-12">
           <section aria-labelledby="top-story">
             <h2 id="top-story" className="sr-only">
               Top story
             </h2>
-            <PostCard post={top} size="large" priority headingLevel={3} />
+            <PostCard post={top} size="hero" priority headingLevel={3} />
           </section>
+
           {more.length > 0 && (
-            <section aria-labelledby="more-stories">
-              <h2 id="more-stories" className="mb-4 text-xl font-bold">
-                More stories
-              </h2>
-              <div className="space-y-5">
+            <section aria-labelledby="latest-news" className="border-t border-border pt-8">
+              <div className="mb-5 flex items-baseline justify-between gap-4">
+                <h2 id="latest-news" className="font-display text-xl font-bold">
+                  Latest news
+                </h2>
+                <Link href={paths.news()} className="text-sm font-semibold text-link hover:underline">
+                  All news →
+                </Link>
+              </div>
+              <div className="grid gap-x-6 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
                 {more.map((p) => (
-                  <PostCard key={p.id} post={p} size="small" />
+                  <PostCard key={p.id} post={p} size="medium" />
                 ))}
               </div>
-              <p className="mt-6">
-                <Link href={paths.news()} className="font-semibold text-link underline">
-                  All news
+            </section>
+          )}
+
+          {movies.length > 0 && (
+            <section aria-labelledby="new-movies" className="border-t border-border pt-8">
+              <div className="mb-5 flex items-baseline justify-between gap-4">
+                <h2 id="new-movies" className="font-display text-xl font-bold">
+                  New in movies
+                </h2>
+                <Link href={paths.movies()} className="text-sm font-semibold text-link hover:underline">
+                  All movies →
                 </Link>
-              </p>
+              </div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                {movies.slice(0, 6).map((m) => (
+                  <MovieCard key={m.id} movie={m} />
+                ))}
+              </div>
             </section>
           )}
         </div>
