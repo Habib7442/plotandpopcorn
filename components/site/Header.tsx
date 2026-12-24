@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { ThemeToggle } from "./ThemeToggle";
@@ -47,11 +48,10 @@ export function Header({ siteName }: { siteName: string }) {
       onFocus={() => setHidden(false)}
     >
       <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-2 px-4">
-        <Link href="/" className="mr-auto font-display text-xl font-bold tracking-tight" onClick={() => setMenuOpen(false)}>
-          {siteName}
-          <span className="text-accent-2" aria-hidden="true">
-            .
-          </span>
+        <Link href="/" className="mr-auto inline-flex min-h-11 items-center" onClick={() => setMenuOpen(false)}>
+          {/* Dark letters on the light theme, the neon original on the dark theme. */}
+          <Image src="/brand/logo-light.png" alt={siteName} width={521} height={108} loading="eager" className="h-7 w-auto md:h-8 dark:hidden" />
+          <Image src="/brand/logo-dark.png" alt={siteName} width={521} height={108} loading="eager" className="hidden h-7 w-auto md:h-8 dark:block" />
         </Link>
 
         <nav aria-label="Main" className="hidden md:block">
