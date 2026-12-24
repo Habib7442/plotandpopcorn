@@ -1,0 +1,212 @@
+import "server-only";
+import { createHmac } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import type { MoviePage } from "./queries/movies";
+import type { PersonPage } from "./queries/people";
+import type { PostPage } from "./queries/posts";
+import type { Availability, Credit, Media, Movie, Person, Post, PostCardData, PostSource } from "./types";
+
+// Draft previews (public prd 7.5, admin prd 12.4). Server only, never cached.
+// The token is checked against preview_tokens.token_hash, which is
+// HMAC-SHA256(PREVIEW_TOKEN_PEPPER, token) in hex: the same as the admin.
+
+export type PreviewType = "post" | "movie" | "person";
+
+function serviceDb() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error("SUPABASE_SERVICE_ROLE_KEY must be set for previews.");
+  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+type Db = ReturnType<typeof serviceDb>;
+
+function tokenHash(token: string): string | null {
+  const pepper = process.env.PREVIEW_TOKEN_PEPPER;
+  if (!pepper || pepper.length < 16) return null;
+  return createHmac("sha256", pepper).update(token).digest("hex");
+}
+
+/** The entity id the token opens, or null when it is unknown, revoked or expired. */
+async function checkToken(db: Db, type: PreviewType, token: string): Promise<string | null> {
+  if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
+  const hash = tokenHash(token);
+  if (!hash) return null;
+  const { data } = await db
+    .from("preview_tokens")
+    .select("entity_id, entity_type, expires_at, revoked_at")
+    .eq("token_hash", hash)
+    .maybeSingle();
+  if (!data || data.entity_type !== type || data.revoked_at || new Date(data.expires_at).getTime() <= Date.now()) return null;
+  return data.entity_id as string;
+}
+
+const MEDIA_COLUMNS = "id, sanity_url, width, height, alt_text, caption, credit, origin";
+type MediaRow = { id: string; sanity_url: string; width: number; height: number; alt_text: string; caption: string | null; credit: string | null; origin: string };
+
+async function mediaMap(db: Db, ids: (string | null | undefined)[]): Promise<(id: string | null | undefined) => Media> {
+  const want = [...new Set(ids.filter((x): x is string => Boolean(x)))];
+  const rows = want.length ? (((await db.from("media").select(MEDIA_COLUMNS).in("id", want)).data ?? []) as MediaRow[]) : [];
+  const byId = new Map(rows.map((m) => [m.id, m]));
+  return (id) => {
+    const m = id ? byId.get(id) : undefined;
+    return m ? ({ url: m.sanity_url, width: m.width, height: m.height, alt: m.alt_text, caption: m.caption, credit: m.credit, origin: m.origin } as Media) : null;
+  };
+}
+
+/** Base-table movie row → the site.movies shape (drafts included). */
+function toMovie(r: Record<string, unknown>, media: (id: string | null | undefined) => Media): Movie {
+  return {
+    ...(r as unknown as Movie),
+    has_tracker: r.tracker_status === "published",
+    has_roundup: r.roundup_status === "published",
+    modified_at: (r.content_updated_at as string | null) ?? (r.published_at as string | null),
+    poster: media(r.poster_media_id as string | null),
+    backdrop: media(r.backdrop_media_id as string | null),
+    og_image: media((r.og_image_id ?? r.backdrop_media_id ?? r.poster_media_id) as string | null),
+  };
+}
+
+export async function previewPost(token: string): Promise<PostPage | null> {
+  const db = serviceDb();
+  const id = await checkToken(db, "post", token);
+  if (!id) return null;
+  const { data: p } = await db.from("posts").select("*, categories(name, slug)").eq("id", id).maybeSingle();
+  if (!p) return null;
+  const media = await mediaMap(db, [p.cover_media_id, p.og_image_id]);
+  const cat = p.categories as { name: string; slug: string } | null;
+  const post: Post = {
+    ...(p as unknown as Post),
+    excerpt: p.excerpt ?? p.answer_line,
+    modified_at: p.updated_at_public ?? p.published_at,
+    category_slug: cat?.slug ?? "",
+    category_name: cat?.name ?? "",
+    cover: media(p.cover_media_id),
+    og_image: media(p.og_image_id ?? p.cover_media_id),
+  };
+  const [{ data: src }, { data: pm }, { data: pp }] = await Promise.all([
+    db.from("post_sources").select("position, claim, checked_on, sources(url, publisher, page_title, source_type, archived_url)").eq("post_id", id).order("position"),
+    db.from("post_movies").select("is_primary, movies(id, slug, title, year)").eq("post_id", id),
+    db.from("post_people").select("people(id, slug, name)").eq("post_id", id),
+  ]);
+  const sources: PostSource[] = (src ?? []).map((s) => ({ position: s.position, claim: s.claim, checked_on: s.checked_on, ...(s.sources as unknown as Omit<PostSource, "position" | "claim" | "checked_on">) }));
+  const movies = (pm ?? [])
+    .map((m) => {
+      const mv = m.movies as unknown as { id: string; slug: string; title: string; year: number };
+      return { movie_id: mv.id, movie_slug: mv.slug, movie_title: mv.title, year: mv.year, is_primary: m.is_primary as boolean };
+    })
+    .sort((a, b) => Number(b.is_primary) - Number(a.is_primary));
+  const people = (pp ?? []).map((x) => {
+    const pe = x.people as unknown as { id: string; slug: string; name: string };
+    return { person_id: pe.id, person_slug: pe.slug, person_name: pe.name };
+  });
+  let primary: Movie | null = null;
+  let availability: Availability[] = [];
+  if (movies[0]) {
+    const { data: m } = await db.from("movies").select("*").eq("id", movies[0].movie_id).maybeSingle();
+    if (m) {
+      primary = toMovie(m, await mediaMap(db, [m.poster_media_id, m.backdrop_media_id, m.og_image_id]));
+      availability = await previewAvailability(db, m.id);
+    }
+  }
+  return { post, sources, movies, people, primary, availability, corrections: [], related: [] };
+}
+
+async function previewAvailability(db: Db, movieId: string): Promise<Availability[]> {
+  const { data } = await db
+    .from("availability")
+    .select("movie_id, type, region, title_url, verified_on, platforms(name, slug, website_domain, logo_media_id), sources(url, publisher)")
+    .eq("movie_id", movieId)
+    .eq("is_live", true);
+  const rows = data ?? [];
+  const media = await mediaMap(db, rows.map((r) => (r.platforms as unknown as { logo_media_id: string | null } | null)?.logo_media_id));
+  return rows.map((r) => {
+    const pl = r.platforms as unknown as { name: string; slug: string; website_domain: string | null; logo_media_id: string | null } | null;
+    const s = r.sources as unknown as { url: string; publisher: string } | null;
+    return {
+      movie_id: r.movie_id,
+      type: r.type,
+      region: r.region,
+      title_url: r.title_url,
+      verified_on: r.verified_on,
+      platform_name: pl?.name ?? null,
+      platform_slug: pl?.slug ?? null,
+      platform_domain: pl?.website_domain ?? null,
+      platform_logo: media(pl?.logo_media_id),
+      source_url: s?.url ?? null,
+      source_publisher: s?.publisher ?? null,
+    };
+  });
+}
+
+export async function previewMovie(token: string): Promise<MoviePage | null> {
+  const db = serviceDb();
+  const id = await checkToken(db, "movie", token);
+  if (!id) return null;
+  const { data: m } = await db.from("movies").select("*").eq("id", id).maybeSingle();
+  if (!m) return null;
+  const movie = toMovie(m, await mediaMap(db, [m.poster_media_id, m.backdrop_media_id, m.og_image_id]));
+  const [{ data: src }, { data: cr }] = await Promise.all([
+    db.from("movie_sources").select("field, claim, checked_on, position, sources(url, publisher, source_type)").eq("movie_id", id).order("position"),
+    db.from("movie_credits").select("person_id, role, character_name, billing_order, people(name, slug, status)").eq("movie_id", id).order("billing_order"),
+  ]);
+  const credits: Credit[] = (cr ?? []).map((c) => {
+    const pe = c.people as unknown as { name: string; slug: string; status: string };
+    return {
+      movie_id: id,
+      movie_slug: m.slug,
+      movie_title: m.title,
+      year: m.year,
+      kind: m.kind,
+      release_date_india: m.release_date_india,
+      release_status: m.release_status,
+      person_id: c.person_id,
+      person_name: pe.name,
+      person_slug: pe.status === "published" ? pe.slug : null,
+      role: c.role,
+      character_name: c.character_name,
+      billing_order: c.billing_order,
+    };
+  });
+  return {
+    movie,
+    sources: (src ?? []).map((s) => ({ field: s.field, claim: s.claim, checked_on: s.checked_on, position: s.position, ...(s.sources as unknown as { url: string; publisher: string; source_type: string }) })),
+    credits,
+    availability: await previewAvailability(db, id),
+    posts: [],
+    corrections: [],
+  };
+}
+
+export async function previewPerson(token: string): Promise<PersonPage | null> {
+  const db = serviceDb();
+  const id = await checkToken(db, "person", token);
+  if (!id) return null;
+  const { data: p } = await db.from("people").select("*").eq("id", id).maybeSingle();
+  if (!p) return null;
+  const media = await mediaMap(db, [p.image_media_id, p.og_image_id]);
+  const person: Person = { ...(p as unknown as Person), image: media(p.image_media_id), og_image: media(p.og_image_id ?? p.image_media_id) };
+  const { data: cr } = await db
+    .from("movie_credits")
+    .select("movie_id, role, character_name, billing_order, movies!inner(slug, title, year, kind, release_date_india, release_status, status)")
+    .eq("person_id", id)
+    .eq("movies.status", "published");
+  const credits: Credit[] = (cr ?? []).map((c) => {
+    const mv = c.movies as unknown as { slug: string; title: string; year: number; kind: string; release_date_india: string | null; release_status: string };
+    return {
+      movie_id: c.movie_id,
+      movie_slug: mv.slug,
+      movie_title: mv.title,
+      year: mv.year,
+      kind: mv.kind,
+      release_date_india: mv.release_date_india,
+      release_status: mv.release_status,
+      person_id: id,
+      person_name: p.name,
+      person_slug: p.slug,
+      role: c.role,
+      character_name: c.character_name,
+      billing_order: c.billing_order,
+    };
+  });
+  return { person, credits, posts: [] as PostCardData[] };
+}

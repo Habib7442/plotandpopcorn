@@ -1,26 +1,202 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
+/* Theme: html.dark is set before paint by the theme script (public prd 8.1). */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Design tokens (public prd 15.2): warm popcorn/butter accent on deep
+ * charcoal (dark) and off-white (light); cinema red used sparingly for
+ * live/updated markers. Text colours pass WCAG AA on bg and surface in both
+ * themes; the accent is a fill (with --accent-fg text), --link is its
+ * readable text shade.
+ */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #fbf8f2;
+  --surface: #ffffff;
+  --surface-2: #f3eee4;
+  --text: #1c1915;
+  --muted: #5c554b;
+  --border: #e4dccd;
+  --accent: #f5b800;
+  --accent-fg: #1c1915;
+  --link: #8a4b00;
+  --accent-2: #b3261e;
+  --estimate: #1d4ed8;
+  --claim: #6d28d9;
+  --focus: #b06000;
+  color-scheme: light;
+}
+
+.dark {
+  --bg: #14120f;
+  --surface: #1e1b17;
+  --surface-2: #2a2620;
+  --text: #f4efe6;
+  --muted: #b8ae9f;
+  --border: #3a342c;
+  --accent: #ffc83d;
+  --accent-fg: #14120f;
+  --link: #ffd36b;
+  --accent-2: #ff6b5e;
+  --estimate: #93b4ff;
+  --claim: #c4a7ff;
+  --focus: #ffc83d;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-link: var(--link);
+  --color-accent-2: var(--accent-2);
+  --color-estimate: var(--estimate);
+  --color-claim: var(--claim);
+
+  /* shadcn aliases (components/ui) */
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-fg);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--text);
+  --color-muted-foreground: var(--muted);
+  --color-destructive: var(--accent-2);
+  --color-input: var(--border);
+  --color-ring: var(--focus);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 1rem;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), ui-sans-serif, sans-serif;
+  --font-heading: var(--font-display);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    @apply bg-bg font-sans text-text;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-bg text-text;
+    font-size: 1.0625rem; /* 17px body on mobile (public prd 15.2) */
+    line-height: 1.6;
+  }
+  @media (min-width: 768px) {
+    body {
+      font-size: 1.125rem;
+    }
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+  a {
+    text-underline-offset: 0.18em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+  /* The sticky header never hides a focused element or an anchor target. */
+  html {
+    scroll-padding-top: 5rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+/* Rendered Markdown (posts, synopsis, bios, trust pages). */
+.prose-site {
+  overflow-wrap: anywhere;
+}
+.prose-site > * + * {
+  margin-top: 1em;
+}
+.prose-site h2 {
+  margin-top: 1.8em;
+  font-size: 1.45em;
+  font-weight: 700;
+}
+.prose-site h3 {
+  margin-top: 1.5em;
+  font-size: 1.2em;
+  font-weight: 700;
+}
+.prose-site a {
+  color: var(--link);
+  text-decoration: underline;
+}
+.prose-site ul {
+  list-style: disc;
+  padding-left: 1.4em;
+}
+.prose-site ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+.prose-site li + li {
+  margin-top: 0.35em;
+}
+.prose-site blockquote {
+  border-left: 3px solid var(--accent);
+  padding-left: 1em;
+  color: var(--muted);
+  font-style: italic;
+}
+.prose-site strong {
+  font-weight: 700;
+}
+.prose-site code {
+  background: var(--surface-2);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+}
+.prose-site .table-wrap {
+  overflow-x: auto;
+}
+.prose-site table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95em;
+}
+.prose-site th,
+.prose-site td {
+  border: 1px solid var(--border);
+  padding: 0.45em 0.6em;
+  text-align: left;
+  vertical-align: top;
+}
+.prose-site th {
+  background: var(--surface-2);
+  font-weight: 600;
 }
