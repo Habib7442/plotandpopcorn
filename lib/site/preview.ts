@@ -6,13 +6,14 @@ import type { MoviePage } from "./queries/movies";
 import type { PersonPage } from "./queries/people";
 import type { PostPage } from "./queries/posts";
 import { getOttWeek, getReleaseMonth, type OttWeek, type ReleaseMonth } from "./queries/release";
-import type { Availability, Credit, Edition, EditionItem, Media, Movie, Person, Post, PostCardData, PostSource } from "./types";
+import { getMoodIndex, getSongsWeek, type MoodPage, type SongsWeek } from "./queries/discovery";
+import type { Availability, Credit, Edition, EditionItem, Media, Mood, MoodItem, Movie, Person, Post, PostCardData, PostSource, Song } from "./types";
 
 // Draft previews (public prd 7.5, admin prd 12.4). Server only, never cached.
 // The token is checked against preview_tokens.token_hash, which is
 // HMAC-SHA256(PREVIEW_TOKEN_PEPPER, token) in hex: the same as the admin.
 
-export type PreviewType = "post" | "movie" | "person" | "edition";
+export type PreviewType = "post" | "movie" | "person" | "edition" | "mood";
 
 function serviceDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -112,7 +113,14 @@ export async function previewPost(token: string): Promise<PostPage | null> {
       availability = await previewAvailability(db, m.id);
     }
   }
-  return { post, sources, movies, people, primary, availability, corrections: [], related: [] };
+  // Ticked mood tags, published moods only (the public page shows those).
+  const tagged = must(await db.from("post_moods").select("moods(slug, name, status, sort_order)").eq("post_id", id), "mood tags") ?? [];
+  const moods = tagged
+    .map((r) => r.moods as unknown as { slug: string; name: string; status: string; sort_order: number } | null)
+    .filter((m): m is NonNullable<typeof m> => m?.status === "published")
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .map(({ slug, name }) => ({ slug, name }));
+  return { post, sources, movies, people, primary, availability, corrections: [], related: [], moods };
 }
 
 async function previewAvailability(db: Db, movieId: string): Promise<Availability[]> {
@@ -185,6 +193,8 @@ export async function previewMovie(token: string): Promise<MoviePage | null> {
     boxOffice: [],
     reviews: [],
     ott: [],
+    moods: [],
+    songs: [],
   };
 }
 
@@ -225,7 +235,7 @@ export async function previewPerson(token: string): Promise<PersonPage | null> {
   return { person, credits, posts: [] as PostCardData[] };
 }
 
-export type EditionPreview = { kind: "ott_week"; week: OttWeek } | { kind: "releases_month"; data: ReleaseMonth };
+export type EditionPreview = { kind: "ott_week"; week: OttWeek } | { kind: "songs_week"; songs: SongsWeek } | { kind: "releases_month"; data: ReleaseMonth };
 
 /**
  * A draft weekly or monthly edition laid over the live rows for its period:
@@ -262,9 +272,89 @@ export async function previewEdition(token: string): Promise<EditionPreview | nu
     });
     return { kind: "ott_week", week: { ...live, edition, picks } };
   }
+  if (e.edition_type === "songs_week") {
+    const live = await getSongsWeek(e.period_start);
+    const items = must(await db.from("edition_items").select("edition_id, ott_release_id, song_id, movie_id, position, note").eq("edition_id", id).order("position"), "top picks") as EditionItem[];
+    const songs = new Map(live.charts.flatMap((c) => c.rows.map((r) => [r.song.id, r.song] as [string, Song])));
+    const picks = items.flatMap((i) => (i.song_id && songs.has(i.song_id) ? [{ ...i, song: songs.get(i.song_id)! }] : []));
+    return { kind: "songs_week", songs: { ...live, edition, picks } };
+  }
   if (e.edition_type === "releases_month") {
     const live = await getReleaseMonth(String(e.period_start).slice(0, 7));
     return { kind: "releases_month", data: { ...live, edition } };
   }
   return null;
+}
+
+/**
+ * A draft mood (or a published one with unsaved-to-live picks): every pick that
+ * would show once the mood and its rows are live, i.e. live picks of published
+ * movies. Pending picks stay out, as they would on the public page.
+ */
+export async function previewMood(token: string): Promise<MoodPage | null> {
+  const db = serviceDb();
+  const id = await checkToken(db, "mood", token);
+  if (!id) return null;
+  const mo = must(await db.from("moods").select("*").eq("id", id).maybeSingle(), "the draft mood");
+  if (!mo) return null;
+  const rows =
+    must(
+      await db
+        .from("mood_items")
+        .select("id, mood_id, position, blurb, is_sponsored, sponsor_name, movies!inner(id, slug, title, year, kind, industry, original_language, languages, genres, runtime_minutes, certificate, poster_media_id, status)")
+        .eq("mood_id", id)
+        .eq("is_live", true)
+        .eq("movies.status", "published")
+        .order("position"),
+      "mood picks",
+    ) ?? [];
+  type M = { id: string; slug: string; title: string; year: number; kind: string; industry: string; original_language: string | null; languages: string[]; genres: string[]; runtime_minutes: number | null; certificate: string | null; poster_media_id: string | null };
+  const media = await mediaMap(db, [mo.og_image_id, ...rows.map((r) => (r.movies as unknown as M).poster_media_id)]);
+  const items: MoodItem[] = rows.map((r) => {
+    const m = r.movies as unknown as M;
+    return {
+      id: r.id,
+      mood_id: r.mood_id,
+      position: r.position,
+      blurb: r.blurb,
+      is_sponsored: r.is_sponsored,
+      sponsor_name: r.sponsor_name,
+      movie_id: m.id,
+      movie_slug: m.slug,
+      movie_title: m.title,
+      year: m.year,
+      kind: m.kind,
+      industry: m.industry,
+      original_language: m.original_language,
+      languages: m.languages,
+      genres: m.genres,
+      runtime_minutes: m.runtime_minutes,
+      certificate: m.certificate,
+      poster: media(m.poster_media_id),
+    };
+  });
+  const mood: Mood = {
+    id: mo.id,
+    slug: mo.slug,
+    name: mo.name,
+    tagline: mo.tagline,
+    sort_order: mo.sort_order,
+    intro_md: mo.intro_md,
+    published_at: mo.published_at,
+    updated_at: mo.updated_at,
+    seo_title: mo.seo_title,
+    meta_description: mo.meta_description,
+    canonical_url: mo.canonical_url,
+    noindex: mo.noindex,
+    og_image: media(mo.og_image_id),
+  };
+  const availability = (await Promise.all(items.map((i) => previewAvailability(db, i.movie_id)))).flat();
+  const index = await getMoodIndex();
+  const platforms: MoodPage["platforms"] = {};
+  for (const a of availability) {
+    if (!a.platform_slug || a.type === "theatre" || a.region !== "IN") continue;
+    const list = (platforms[a.movie_id] ??= []);
+    if (!list.some((p) => p.slug === a.platform_slug)) list.push({ slug: a.platform_slug, name: a.platform_name ?? a.platform_slug });
+  }
+  return { mood, items, availability, platforms, others: index.moods.filter((m) => m.id !== id), posts: [] };
 }

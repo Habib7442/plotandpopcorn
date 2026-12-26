@@ -2,7 +2,8 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { must, readAll, siteDb } from "../client";
 import { tags } from "../tags";
-import type { Availability, BoxOfficeRow, Correction, Credit, Movie, MovieCardData, MovieSource, OttRelease, PostCardData, Review } from "../types";
+import type { Availability, BoxOfficeRow, Correction, Credit, Movie, MovieCardData, MovieSource, OttRelease, PostCardData, Review, Song } from "../types";
+import { moodsForMovie, songsForMovie } from "./discovery";
 
 export const MOVIE_PAGE_SIZE = 24;
 const CARD_COLUMNS = "id, slug, title, year, kind, industry, release_status, release_date_india, release_date_precision, poster";
@@ -36,6 +37,10 @@ export type MoviePage = {
   reviews: Review[];
   /** OTT release dates for this title. */
   ott: OttRelease[];
+  /** Published moods that list this movie (verdict chips). */
+  moods: { slug: string; name: string }[];
+  /** Songs from this movie (no lyrics). */
+  songs: Song[];
 };
 
 export async function getMoviePage(slug: string): Promise<MoviePage | null> {
@@ -82,6 +87,8 @@ export async function getMoviePage(slug: string): Promise<MoviePage | null> {
     boxOffice: must(boxOffice, "box office figures") as BoxOfficeRow[],
     reviews: must(reviews, "reviews") as Review[],
     ott: must(ott, "OTT dates") as OttRelease[],
+    moods: await moodsForMovie(db, movie.id),
+    songs: await songsForMovie(db, movie.slug),
   };
 }
 

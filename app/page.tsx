@@ -13,7 +13,12 @@ import { JsonLd } from "@/components/site/JsonLd";
 import { TRUST_LINKS } from "@/components/site/Footer";
 import { getOttWeek, listRoundups, listTrackers, releasingInWeek, splitTrackers } from "@/lib/site/queries/release";
 import { cachedToday } from "@/lib/site/clock";
-import { addDays, weekStart } from "@/lib/site/week";
+import { addDays, songsWeekStart, weekStart } from "@/lib/site/week";
+import { getHomepageSlots, getMoodIndex, getSongsWeek, moodOfDay, releasingOverride } from "@/lib/site/queries/discovery";
+import { movement } from "@/lib/site/charts";
+import { formatDate } from "@/lib/site/ist";
+import { MoodChips } from "@/components/site/mood/MoodBits";
+import { SongCredits } from "@/components/site/views/SongsWeekView";
 import { daysText } from "@/lib/site/boxoffice";
 import { CoverImage } from "@/components/site/CoverImage";
 import { TitleCard } from "@/components/site/TitleCard";
@@ -45,19 +50,31 @@ export async function generateMetadata(): Promise<Metadata> {
   });
 }
 
-/** Home (public prd 9.1). Mood and songs sections arrive with admin Phase 3. */
+/** Home (public prd 9.1). */
 export default async function HomePage() {
   const today = await cachedToday();
   const friday = weekStart(today);
-  const [s, { top, more }, { movies }, releasing, ottWeek, trackers, roundups] = await Promise.all([
+  const [s, { top, more }, { movies }, releasingDated, override, ottWeek, trackers, roundups, moodIndex, slots, songsWeek] = await Promise.all([
     getSettings(),
     homeStories(),
     listMovies({ page: 1 }),
     releasingInWeek(friday),
+    releasingOverride(),
     getOttWeek(friday),
     listTrackers(),
     listRoundups(),
+    getMoodIndex(),
+    getHomepageSlots(),
+    getSongsWeek(songsWeekStart(today)),
   ]);
+  // Dated releases plus the manual list (public prd 9.1 item 3).
+  const releasing = [...releasingDated, ...override.filter((o) => !releasingDated.some((r) => r.id === o.id)).map((o) => ({ ...o, trailer_youtube_id: null }))].slice(0, 12);
+  // Mood pick of the day, with 3 posters and chips for the other moods (item 6).
+  const moodsWithItems = moodIndex.moods.filter((m) => moodIndex.items.some((i) => i.mood_id === m.id));
+  const pick = moodOfDay(moodsWithItems, slots, today);
+  const pickItems = pick ? moodIndex.items.filter((i) => i.mood_id === pick.id) : [];
+  // Trending songs: top 5 of the first chart with rows this week (item 8).
+  const chart = songsWeek.charts[0];
   const running = splitTrackers(trackers, today).running.slice(0, 3);
   const since = addDays(today, -14);
   const freshRoundups = roundups.filter((r) => r.reviewCount > 0 && (r.movie.roundup_updated_at ?? "").slice(0, 10) >= since).slice(0, 3);
@@ -181,6 +198,35 @@ export default async function HomePage() {
             </section>
           )}
 
+          {pick && pickItems.length > 0 && (
+            <section aria-labelledby="mood-pick" className="border-t border-border pt-8">
+              <SectionHead id="mood-pick" title="What to watch tonight" href={paths.mood(pick.slug)} more={`See all ${pickItems.length} picks`} />
+              <div className="grid gap-6 md:grid-cols-[1fr_1.4fr] md:items-center">
+                <div>
+                  <h3 className="font-display text-2xl font-bold">
+                    <Link href={paths.mood(pick.slug)} className="hover:underline">
+                      {pick.name}
+                    </Link>
+                  </h3>
+                  {pick.tagline && <p className="mt-1 text-muted">{pick.tagline}</p>}
+                </div>
+                <ul className="grid grid-cols-3 gap-3">
+                  {pickItems.slice(0, 3).map((i) => (
+                    <li key={i.id}>
+                      <Link href={paths.movie(i.movie_slug)} className="group block">
+                        {i.poster ? <CoverImage media={i.poster} ratio="2/3" sizes="(min-width: 768px) 200px, 30vw" /> : <TitleCard title={i.movie_title} ratio="2/3" />}
+                        <span className="mt-1 block text-sm font-semibold leading-snug group-hover:underline">{i.movie_title}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="mt-6">
+                <MoodChips moods={moodsWithItems.filter((m) => m.id !== pick.id)} title="More moods" />
+              </div>
+            </section>
+          )}
+
           {freshRoundups.length > 0 && (
             <section aria-labelledby="latest-reviews" className="border-t border-border pt-8">
               <SectionHead id="latest-reviews" title="Latest reviews" href={paths.reviews()} more="All review roundups" />
@@ -196,6 +242,33 @@ export default async function HomePage() {
                   </article>
                 ))}
               </div>
+            </section>
+          )}
+
+          {chart && (
+            <section aria-labelledby="songs" className="border-t border-border pt-8">
+              <SectionHead id="songs" title="Trending songs" href={paths.songsThisWeek()} more="All charts this week" />
+              <ol className="grid gap-3 md:grid-cols-2 lg:grid-cols-5">
+                {chart.rows.slice(0, 5).map((r) => {
+                  const mv = movement(r.position, r.previous_position);
+                  return (
+                    <li key={r.position} className="flex gap-3 rounded-xl border border-border bg-surface p-3">
+                      <span className="font-display text-2xl font-bold">{r.position}</span>
+                      <div className="min-w-0">
+                        <p className="font-bold leading-snug">{r.song.title}</p>
+                        <SongCredits song={r.song} />
+                        <p className="text-xs font-semibold text-muted">
+                          <span aria-hidden="true">{mv.text}</span>
+                          <span className="sr-only">{mv.sr}</span>
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+              <p className="mt-3 text-sm text-muted">
+                {chart.label}, chart week of {formatDate(chart.weekStart)}
+              </p>
             </section>
           )}
 

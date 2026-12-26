@@ -16,6 +16,7 @@ import { SourceList } from "../SourceList";
 import { TitleCard } from "../TitleCard";
 import { WhereToWatch } from "../WhereToWatch";
 import { YouTubeFacade } from "../YouTubeFacade";
+import { MoodTags } from "../mood/MoodBits";
 import { HeadlineCards } from "../release/HeadlineCards";
 import { SentimentBar } from "../release/SentimentBar";
 import { buildSeries, headlineCards } from "@/lib/site/boxoffice";
@@ -120,12 +121,13 @@ export function MovieView({ data, refs }: { data: MoviePage; refs: RefMap }) {
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_340px]">
         <div className="min-w-0 space-y-10">
           {/* 4. Should you watch? */}
-          {m.verdict_md && (
+          {(m.verdict_md || data.moods.length > 0) && (
             <section aria-labelledby="verdict" className="rounded-xl border-2 border-accent bg-surface p-5">
               <h2 id="verdict" className="text-2xl font-bold">
                 Should you watch?
               </h2>
-              <Markdown source={m.verdict_md} refs={refs} allowlist={[]} className="prose-site mt-3" />
+              {m.verdict_md && <Markdown source={m.verdict_md} refs={refs} allowlist={[]} className="prose-site mt-3" />}
+              <MoodTags moods={data.moods} />
             </section>
           )}
 
@@ -223,6 +225,31 @@ export function MovieView({ data, refs }: { data: MoviePage; refs: RefMap }) {
                   ))}
                 </dl>
               )}
+            </section>
+          )}
+
+          {/* 10. Songs (no lyrics) */}
+          {data.songs.length > 0 && (
+            <section aria-labelledby="songs">
+              <h2 id="songs" className="mb-4 text-2xl font-bold">
+                Songs
+              </h2>
+              <ul className="grid gap-6 sm:grid-cols-2">
+                {data.songs.map((s) => (
+                  <li key={s.id} className="space-y-2">
+                    {s.youtube_video_id && <YouTubeFacade id={s.youtube_video_id} title={s.title} label="Play song video" />}
+                    <h3 className="font-bold">{s.title}</h3>
+                    <p className="text-sm text-muted">
+                      {[s.singers.join(", "), s.composer ? `Music: ${s.composer}` : "", s.lyricist ? `Lyrics: ${s.lyricist}` : ""].filter(Boolean).join(" · ")}
+                    </p>
+                    {s.spotify_url && (
+                      <a href={s.spotify_url} rel="noopener" className="text-sm font-medium text-link underline">
+                        Listen on Spotify
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 

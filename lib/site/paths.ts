@@ -22,6 +22,12 @@ export const paths = {
   releases: () => "/releases",
   /** month = "2027-01" → /releases/january-2027 */
   releasesMonth: (month: string) => `/releases/${monthSlug(month)}`,
+  moods: () => "/mood",
+  mood: (slug: string) => `/mood/${slug}`,
+  songsThisWeek: () => "/songs/this-week",
+  songsWeek: (monday: string) => `/songs/week/${monday}`,
+  ig: () => "/ig",
+  corrections: (page = 1) => (page > 1 ? `/corrections?page=${page}` : "/corrections"),
 };
 
 export function refPath(type: string, slug: string): string {

@@ -7,6 +7,7 @@ import { moviesForSitemap } from "@/lib/site/queries/movies";
 import { peopleForSitemap, personIndexable } from "@/lib/site/queries/people";
 import { getCategories } from "@/lib/site/queries/settings";
 import { editionsForSitemap, listRoundups, listTrackers } from "@/lib/site/queries/release";
+import { moodsForSitemap } from "@/lib/site/queries/discovery";
 import { todayIST } from "@/lib/site/ist";
 import { monthsBetween } from "@/lib/site/week";
 import { tags } from "@/lib/site/tags";
@@ -48,14 +49,23 @@ async function sitemapXml(type: SitemapType): Promise<string> {
     const roundups = await listRoundups();
     return urlset(roundups.filter((r) => r.reviewCount > 0).map((r) => ({ loc: absoluteUrl(paths.roundup(r.movie.slug)), lastmod: r.movie.roundup_updated_at })));
   }
+  if (type === "moods") {
+    // A mood with no visible picks says "being updated" and is noindex (public prd 9.12).
+    const moods = await moodsForSitemap();
+    return urlset(moods.filter((m) => m.items > 0 && !m.noindex && own(m.canonical_url, paths.mood(m.slug))).map((m) => ({ loc: absoluteUrl(paths.mood(m.slug)), lastmod: m.updated_at })));
+  }
   if (type === "editions") {
     // Published editions only (the view hides the rest); months outside the calendar's range 404.
     const month = todayIST().slice(0, 7);
     const editions = await editionsForSitemap();
     return urlset(
       editions
-        .map((e) => ({ e, path: e.edition_type === "ott_week" ? paths.ottWeek(e.period_start) : paths.releasesMonth(e.period_start.slice(0, 7)) }))
-        .filter(({ e, path }) => !e.noindex && own(e.canonical_url, path) && (e.edition_type === "ott_week" || Math.abs(monthsBetween(month, e.period_start.slice(0, 7))) <= 12))
+        .map((e) => ({
+          e,
+          path:
+            e.edition_type === "ott_week" ? paths.ottWeek(e.period_start) : e.edition_type === "songs_week" ? paths.songsWeek(e.period_start) : paths.releasesMonth(e.period_start.slice(0, 7)),
+        }))
+        .filter(({ e, path }) => !e.noindex && own(e.canonical_url, path) && (e.edition_type !== "releases_month" || Math.abs(monthsBetween(month, e.period_start.slice(0, 7))) <= 12))
         .map(({ e, path }) => ({ loc: absoluteUrl(path), lastmod: e.updated_at })),
     );
   }
@@ -67,6 +77,9 @@ async function sitemapXml(type: SitemapType): Promise<string> {
     { loc: absoluteUrl(paths.boxOffice()) },
     { loc: absoluteUrl(paths.reviews()) },
     { loc: absoluteUrl(paths.ottThisWeek()) },
+    { loc: absoluteUrl(paths.moods()) },
+    { loc: absoluteUrl(paths.songsThisWeek()) },
+    { loc: absoluteUrl(paths.corrections()) },
     ...cats.map((c) => ({ loc: absoluteUrl(paths.category(c.slug)) })),
     ...TRUST_PAGES.map((p) => ({ loc: absoluteUrl(paths.page(p)) })),
   ]);

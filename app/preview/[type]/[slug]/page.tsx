@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { previewEdition, previewMovie, previewPerson, previewPost } from "@/lib/site/preview";
+import { previewEdition, previewMood, previewMovie, previewPerson, previewPost } from "@/lib/site/preview";
 import { getSettings } from "@/lib/site/queries/settings";
 import { findRefs, resolveRefs } from "@/lib/site/queries/refs";
 import { cachedToday } from "@/lib/site/clock";
@@ -9,6 +9,8 @@ import { MovieView } from "@/components/site/views/MovieView";
 import { PersonView } from "@/components/site/views/PersonView";
 import { OttWeekView } from "@/components/site/views/OttWeekView";
 import { CalendarView } from "@/components/site/views/CalendarView";
+import { MoodView } from "@/components/site/views/MoodView";
+import { SongsWeekView } from "@/components/site/views/SongsWeekView";
 import { PageSkeleton } from "@/components/site/PageSkeleton";
 
 // Draft preview (public prd 7.5). proxy.ts rewrites /news/x?preview=… here and
@@ -89,11 +91,31 @@ async function PreviewBody({ params, searchParams }: Props) {
         </>
       );
     }
+    if (data.kind === "songs_week") {
+      const refs = await resolveRefs(findRefs(data.songs.edition?.intro_md));
+      return (
+        <>
+          <Banner />
+          <SongsWeekView week={data.songs} current={false} refs={refs} />
+        </>
+      );
+    }
     const [refs, today] = await Promise.all([resolveRefs(findRefs(data.data.edition?.intro_md)), cachedToday()]);
     return (
       <>
         <Banner />
         <CalendarView data={data.data} current={today.slice(0, 7)} refs={refs} />
+      </>
+    );
+  }
+  if (type === "mood") {
+    const data = token ? await previewMood(token) : null;
+    if (!data) return <Expired />;
+    const refs = await resolveRefs(findRefs(data.mood.intro_md));
+    return (
+      <>
+        <Banner />
+        <MoodView data={data} refs={refs} />
       </>
     );
   }

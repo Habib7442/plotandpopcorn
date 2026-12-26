@@ -245,3 +245,78 @@ export type Edition = {
 export type EditionItem = { edition_id: string; ott_release_id: string | null; song_id: string | null; movie_id: string | null; position: number; note: string | null };
 
 export type SentimentCounts = { positive: number; mixed: number; negative: number; total: number };
+
+// ---------------------------------------------------------------------------
+// Discovery (supabase/migrations/20261228100000_discovery.sql in the admin repo)
+// ---------------------------------------------------------------------------
+
+export type Mood = {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string | null;
+  sort_order: number;
+  intro_md: string | null;
+  published_at: string | null;
+  updated_at: string;
+  seo_title: string | null;
+  meta_description: string | null;
+  canonical_url: string | null;
+  noindex: boolean;
+  og_image: Media;
+};
+
+export type MoodItem = {
+  id: string;
+  mood_id: string;
+  position: number;
+  blurb: string;
+  is_sponsored: boolean;
+  sponsor_name: string | null;
+  movie_id: string;
+  movie_slug: string;
+  movie_title: string;
+  year: number;
+  kind: string;
+  industry: string;
+  original_language: string | null;
+  languages: string[];
+  genres: string[];
+  runtime_minutes: number | null;
+  certificate: string | null;
+  poster: Media;
+};
+
+export type Song = {
+  id: string;
+  slug: string;
+  title: string;
+  singers: string[];
+  composer: string | null;
+  lyricist: string | null;
+  language: string;
+  youtube_video_id: string | null;
+  spotify_url: string | null;
+  about_md: string | null;
+  movie_slug: string | null;
+  movie_or_album_title: string | null;
+};
+
+export type ChartEntry = {
+  chart: string;
+  week_start: string;
+  position: number;
+  previous_position: number | null;
+  song_id: string;
+  source_url: string;
+  source_publisher: string;
+};
+
+export type HomepageSlot = {
+  slot: "top_story" | "secondary" | "mood_of_day" | "ig_pinned" | "releasing_override";
+  post_id: string | null;
+  mood_id: string | null;
+  movie_id: string | null;
+  override_title: string | null;
+  position: number;
+};

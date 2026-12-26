@@ -24,10 +24,14 @@ export const tags = {
   ottWeek: (friday: string) => `ott:week:${friday}`,
   releasesCurrent: "releases:current",
   releases: (month: string) => `releases:${month}`,
+  moods: "moods",
+  mood: (slug: string) => `mood:${slug}`,
+  songsCurrent: "songs:current",
+  songsWeek: (monday: string) => `songs:week:${monday}`,
 };
 
 const TAG_RE =
-  /^(settings|home|posts:list|movies:list|corrections|redirects|sitemap|ig|trackers:list|roundups:list|ott:current|releases:current|ott:week:\d{4}-\d{2}-\d{2}|releases:\d{4}-\d{2}|(post|category|movie|person|tracker|roundup|mood|edition):[a-z0-9-]{1,80})$/;
+  /^(settings|home|posts:list|movies:list|corrections|redirects|sitemap|ig|trackers:list|roundups:list|ott:current|releases:current|moods|songs:current|(?:ott|songs):week:\d{4}-\d{2}-\d{2}|releases:\d{4}-\d{2}|(post|category|movie|person|tracker|roundup|mood|edition):[a-z0-9-]{1,80})$/;
 
 /** Only known tag patterns are accepted from /api/revalidate (public prd 21.1). */
 export const isKnownTag = (tag: string) => TAG_RE.test(tag);
@@ -39,6 +43,8 @@ export const isKnownTag = (tag: string) => TAG_RE.test(tag);
 export function tagsForPath(path: string): string[] {
   let m: RegExpExecArray | null;
   if (path === "/") return [tags.home, tags.postsList, tags.moviesList, tags.ig];
+  if (path === "/ig") return [tags.ig];
+  if (path === "/corrections") return [tags.corrections];
   if (path === "/sitemap.xml" || path === "/news-sitemap.xml") return [tags.sitemap, tags.postsList];
   if ((m = /^\/news\/([a-z0-9-]+)$/.exec(path))) return [tags.post(m[1]), tags.postsList, tags.home, tags.sitemap, tags.corrections, tags.redirects];
   if ((m = /^\/movie\/([a-z0-9-]+)$/.exec(path))) return [tags.movie(m[1]), tags.tracker(m[1]), tags.roundup(m[1]), tags.moviesList, tags.home, tags.sitemap, tags.corrections, tags.redirects];
@@ -55,5 +61,10 @@ export function tagsForPath(path: string): string[] {
     const month = parseMonthSlug(m[1]);
     return month ? [tags.releases(month), tags.releasesCurrent, tags.sitemap] : [];
   }
+  // Discovery (public prd 9.11, 9.12, 9.14). Movie and post pages show mood chips, so they carry "moods" too.
+  if (path === "/mood") return [tags.moods, tags.home, tags.ig];
+  if ((m = /^\/mood\/([a-z0-9-]+)$/.exec(path))) return [tags.mood(m[1]), tags.moods, tags.home, tags.ig, tags.sitemap, tags.redirects];
+  if (path === "/songs/this-week") return [tags.songsCurrent, tags.home, tags.ig];
+  if ((m = /^\/songs\/week\/(\d{4}-\d{2}-\d{2})$/.exec(path))) return [tags.songsWeek(m[1]), tags.songsCurrent, tags.sitemap];
   return [];
 }

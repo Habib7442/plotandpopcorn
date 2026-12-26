@@ -11,6 +11,8 @@ const NAV = [
   { href: "/news", label: "News" },
   { href: "/movies", label: "Movies" },
   { href: "/ott/this-week", label: "OTT" },
+  { href: "/mood", label: "Moods" },
+  { href: "/songs/this-week", label: "Songs" },
   { href: "/box-office", label: "Box office" },
   { href: "/reviews", label: "Reviews" },
   { href: "/releases", label: "Releases" },
@@ -62,7 +64,7 @@ export function Header({ siteName }: { siteName: string }) {
           <ul className="flex items-center gap-1">
             {NAV.map((n) => (
               <li key={n.href}>
-                <Link href={n.href} className="inline-flex min-h-11 items-center rounded-full px-3 font-medium hover:bg-surface-2">
+                <Link href={n.href} className="inline-flex min-h-11 items-center rounded-full px-2.5 font-medium hover:bg-surface-2 xl:px-3">
                   {n.label}
                 </Link>
               </li>

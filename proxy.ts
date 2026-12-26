@@ -6,7 +6,7 @@ import { NextResponse, type NextRequest } from "next/server";
 //  2. Rows in the redirects table answer with a real 301, or a real 410 for
 //     removed pages (Next.js pages can't send 410 themselves).
 
-const PREVIEW_PREFIX: Record<string, string> = { news: "post", movie: "movie", people: "person" };
+const PREVIEW_PREFIX: Record<string, string> = { news: "post", movie: "movie", people: "person", mood: "mood" };
 
 type Rule = { to: string | null; code: number };
 let rules: Map<string, Rule> | null = null;
@@ -62,15 +62,15 @@ export async function proxy(request: NextRequest) {
 
   const token = searchParams.get("preview");
   if (token !== null) {
-    const m = /^\/(news|movie|people)\/([a-z0-9-]+)$/.exec(pathname);
+    const m = /^\/(news|movie|people|mood)\/([a-z0-9-]+)$/.exec(pathname);
     if (m) {
       const url = request.nextUrl.clone();
       url.pathname = `/preview/${PREVIEW_PREFIX[m[1]]}/${m[2]}`;
       url.search = `?token=${encodeURIComponent(token)}`;
       return previewRewrite(url);
     }
-    // Weekly and monthly editions: /ott/week/{friday}, /releases/{month-yyyy}.
-    const ed = /^\/(?:ott\/week\/(\d{4}-\d{2}-\d{2})|releases\/([a-z]+-\d{4}))$/.exec(pathname);
+    // Weekly and monthly editions: /ott/week/{friday}, /songs/week/{monday}, /releases/{month-yyyy}.
+    const ed = /^\/(?:(?:ott|songs)\/week\/(\d{4}-\d{2}-\d{2})|releases\/([a-z]+-\d{4}))$/.exec(pathname);
     if (ed) {
       const url = request.nextUrl.clone();
       url.pathname = `/preview/edition/${ed[1] ?? ed[2]}`;

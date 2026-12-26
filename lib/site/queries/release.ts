@@ -280,7 +280,7 @@ export async function editionsForSitemap(): Promise<SitemapEdition[]> {
   cacheLife("hours");
   const db = siteDb();
   return readAll<SitemapEdition>(
-    (from, to) => db.from("editions").select("edition_type, period_start, updated_at, noindex, canonical_url").in("edition_type", ["ott_week", "releases_month"]).order("period_start", { ascending: false }).range(from, to),
+    (from, to) => db.from("editions").select("edition_type, period_start, updated_at, noindex, canonical_url").in("edition_type", ["ott_week", "songs_week", "releases_month"]).order("period_start", { ascending: false }).range(from, to),
     "editions",
     10_000,
   );

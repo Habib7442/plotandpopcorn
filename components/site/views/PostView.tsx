@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MoodTags } from "../mood/MoodBits";
 import type { Article, NewsArticle, WithContext } from "schema-dts";
 import { absoluteUrl } from "@/lib/site/env";
 import { formatDateTime, isoIST } from "@/lib/site/ist";
@@ -92,12 +93,13 @@ export function PostView({ data, settings, refs }: { data: PostPage; settings: S
         <Markdown source={post.body_md} refs={refs} allowlist={settings.embed_allowlist} embedTitle={post.title} />
       </div>
 
-      {(post.verdict_md || data.availability.length > 0 || post.where_to_watch_note) && (
+      {(post.verdict_md || data.availability.length > 0 || post.where_to_watch_note || data.moods.length > 0) && (
         <section aria-labelledby="verdict" className="mt-10 rounded-xl border-2 border-accent bg-surface p-5">
           <h2 id="verdict" className="text-2xl font-bold">
             Should you watch?
           </h2>
           {post.verdict_md && <Markdown source={post.verdict_md} refs={refs} allowlist={[]} className="prose-site mt-3" />}
+          <MoodTags moods={data.moods} />
           {(primary || post.where_to_watch_note) && (
             <div className="mt-5">
               <h3 className="mb-2 text-lg font-bold">Where to watch</h3>

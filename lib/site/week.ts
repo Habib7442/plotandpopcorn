@@ -29,6 +29,14 @@ export function weekStart(date: string): string {
 
 export const isFriday = (date: string) => isDate(date) && utc(date).getUTCDay() === 5;
 
+/** The Monday that starts the songs week containing `date` (admin prd 9.9). */
+export function songsWeekStart(date: string): string {
+  const dow = utc(date).getUTCDay();
+  return addDays(date, -((dow - 1 + 7) % 7));
+}
+
+export const isMonday = (date: string) => isDate(date) && utc(date).getUTCDay() === 1;
+
 const dm = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" });
 const dmy = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
 const dayHead = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });

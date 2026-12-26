@@ -3,13 +3,14 @@ import { cacheLife, cacheTag } from "next/cache";
 import { must, readAll, siteDb } from "../client";
 import { tags } from "../tags";
 import type { Availability, Correction, Movie, Post, PostCardData, PostSource } from "../types";
+import { moodsForPost } from "./discovery";
 
 export const PAGE_SIZE = 20;
 
 const CARD_COLUMNS = "id, slug, title, answer_line, published_at, category_slug, category_name, cover, featured";
 
 /** Adds the primary linked movie (if published) to each card. */
-async function withMovies(rows: Omit<PostCardData, "movie">[]): Promise<PostCardData[]> {
+export async function withMovies(rows: Omit<PostCardData, "movie">[]): Promise<PostCardData[]> {
   if (rows.length === 0) return [];
   const links = must(
     await siteDb().from("post_movies").select("post_id, movie_slug, movie_title, is_primary").in("post_id", rows.map((r) => r.id)),
@@ -37,21 +38,33 @@ export async function listPosts(opts: { category?: string; page?: number; limit?
   return { posts: await withMovies(rows), total: res.count ?? rows.length };
 }
 
-/** Home: the latest featured post (else the latest post) leads; the 4 newest other posts follow. */
+/**
+ * Home (public prd 9.1 items 1 and 2): the top_story slot, else the latest
+ * featured post, else the latest post; then the secondary slots, topped up
+ * with the newest other posts to 4.
+ */
 export async function homeStories(): Promise<{ top: PostCardData | null; more: PostCardData[] }> {
   "use cache";
   cacheTag(tags.home, tags.postsList);
   cacheLife("days");
   const db = siteDb();
-  const [featuredRes, latestRes] = await Promise.all([
+  const [slotsRes, featuredRes, latestRes] = await Promise.all([
+    db.from("homepage_slots").select("slot, post_id, position").in("slot", ["top_story", "secondary"]).order("position"),
     db.from("posts").select(CARD_COLUMNS).eq("featured", true).order("published_at", { ascending: false }).limit(1),
-    db.from("posts").select(CARD_COLUMNS).order("published_at", { ascending: false }).limit(5),
+    db.from("posts").select(CARD_COLUMNS).order("published_at", { ascending: false }).limit(9),
   ]);
+  const slots = must(slotsRes, "homepage slots") as { slot: string; post_id: string }[];
   const featured = must(featuredRes, "the featured post") as Omit<PostCardData, "movie">[];
   const latest = must(latestRes, "latest posts") as Omit<PostCardData, "movie">[];
-  const lead = featured[0] ?? latest[0] ?? null;
+  const slotIds = slots.map((s) => s.post_id);
+  const slotted = slotIds.length ? (must(await db.from("posts").select(CARD_COLUMNS).in("id", slotIds), "homepage posts") as Omit<PostCardData, "movie">[]) : [];
+  const byId = new Map(slotted.map((p) => [p.id, p]));
+  const topSlot = slots.find((s) => s.slot === "top_story");
+  const lead = (topSlot && byId.get(topSlot.post_id)) ?? featured[0] ?? latest[0] ?? null;
   if (!lead) return { top: null, more: [] };
-  const cards = await withMovies([lead, ...latest.filter((r) => r.id !== lead.id).slice(0, 4)]);
+  const picked = slots.filter((s) => s.slot === "secondary").flatMap((s) => (byId.has(s.post_id) && s.post_id !== lead.id ? [byId.get(s.post_id)!] : []));
+  const fill = latest.filter((r) => r.id !== lead.id && !picked.some((p) => p.id === r.id));
+  const cards = await withMovies([lead, ...[...picked, ...fill].slice(0, 4)]);
   return { top: cards[0], more: cards.slice(1) };
 }
 
@@ -64,6 +77,8 @@ export type PostPage = {
   availability: Availability[];
   corrections: Correction[];
   related: PostCardData[];
+  /** Mood tags (verdict box chips). */
+  moods: { slug: string; name: string }[];
 };
 
 export async function getPostPage(slug: string): Promise<PostPage | null> {
@@ -105,6 +120,7 @@ export async function getPostPage(slug: string): Promise<PostPage | null> {
     availability,
     corrections: must(corrections, "corrections") as Correction[],
     related: await relatedPosts(post, primaryLink?.movie_id ?? null),
+    moods: await moodsForPost(db, post.id),
   };
 }
 

@@ -3,16 +3,31 @@
 import { useEffect, useRef, useState } from "react";
 
 export type FilterGroup = { key: string; label: string; options: { value: string; label: string }[] };
+/** A checkbox that keeps only items with data-f-{key}="1". */
+export type FilterToggle = { key: string; label: string };
+
+const dataKey = (key: string) => `f${key.charAt(0).toUpperCase()}${key.slice(1)}`;
 
 /**
  * Client-side chips that hide server-rendered items (public prd 9.10, 9.15).
- * Items carry data-f-{key}="a b" (space-separated values) and data-f-confirmed="1";
+ * Items carry data-f-{key}="a b" (space-separated values) and data-f-{toggle}="1";
  * containers with data-f-group hide when none of their items are visible.
  * Without JavaScript every item stays visible.
  */
-export function FilterBar({ groups, targetId, confirmedToggle = false }: { groups: FilterGroup[]; targetId: string; confirmedToggle?: boolean }) {
+export function FilterBar({
+  groups,
+  targetId,
+  confirmedToggle = false,
+  toggles: extra = [],
+}: {
+  groups: FilterGroup[];
+  targetId: string;
+  confirmedToggle?: boolean;
+  toggles?: FilterToggle[];
+}) {
   const [picked, setPicked] = useState<Record<string, string | null>>({});
-  const [confirmedOnly, setConfirmedOnly] = useState(false);
+  const [on, setOn] = useState<Record<string, boolean>>({});
+  const toggles = confirmedToggle ? [{ key: "confirmed", label: "Confirmed only" }, ...extra] : extra;
   const status = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
@@ -23,20 +38,19 @@ export function FilterBar({ groups, targetId, confirmedToggle = false }: { group
       const ok =
         groups.every((g) => {
           const want = picked[g.key];
-          return !want || (el.dataset[`f${g.key.charAt(0).toUpperCase()}${g.key.slice(1)}`] ?? "").split(" ").includes(want);
-        }) &&
-        (!confirmedOnly || el.dataset.fConfirmed === "1");
+          return !want || (el.dataset[dataKey(g.key)] ?? "").split(" ").includes(want);
+        }) && Object.entries(on).every(([k, v]) => !v || el.dataset[dataKey(k)] === "1");
       el.hidden = !ok;
       if (ok) visible++;
     });
     root.querySelectorAll<HTMLElement>("[data-f-group]").forEach((g) => {
       g.hidden = !g.querySelector("[data-f-item]:not([hidden])");
     });
-    const active = Object.values(picked).some(Boolean) || confirmedOnly;
+    const active = Object.values(picked).some(Boolean) || Object.values(on).some(Boolean);
     if (status.current) status.current.textContent = !active ? "" : visible === 0 ? "Nothing matches these filters." : `Showing ${visible}`;
-  }, [picked, confirmedOnly, groups, targetId]);
+  }, [picked, on, groups, targetId]);
 
-  const active = Object.values(picked).some(Boolean) || confirmedOnly;
+  const active = Object.values(picked).some(Boolean) || Object.values(on).some(Boolean);
   const chip = (on: boolean) =>
     `inline-flex min-h-10 items-center rounded-full border px-3 text-sm font-medium ${on ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface hover:bg-surface-2"}`;
 
@@ -66,19 +80,19 @@ export function FilterBar({ groups, targetId, confirmedToggle = false }: { group
           </fieldset>
         ))}
       <div className="flex flex-wrap items-center gap-4">
-        {confirmedToggle && (
-          <label className="inline-flex min-h-10 items-center gap-2 text-sm font-medium">
-            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={confirmedOnly} onChange={(e) => setConfirmedOnly(e.target.checked)} />
-            Confirmed only
+        {toggles.map((t) => (
+          <label key={t.key} className="inline-flex min-h-10 items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={Boolean(on[t.key])} onChange={(e) => setOn((o) => ({ ...o, [t.key]: e.target.checked }))} />
+            {t.label}
           </label>
-        )}
+        ))}
         {active && (
           <button
             type="button"
             className="text-sm text-link underline"
             onClick={() => {
               setPicked({});
-              setConfirmedOnly(false);
+              setOn({});
             }}
           >
             Clear filters
