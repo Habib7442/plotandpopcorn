@@ -15,7 +15,7 @@ import { TitleCard } from "../TitleCard";
 import { FilterBar, type FilterGroup } from "../release/FilterBar";
 
 export function ottWeekTitle(week: Pick<OttWeek, "friday" | "edition">, current: boolean): string {
-  return week.edition?.title || `New on OTT ${current ? "this week" : "in the week of"}: ${weekRangeText(week.friday)}`;
+  return week.edition?.title || (current ? `New on OTT this week: ${weekRangeText(week.friday)}` : `New on OTT: ${weekRangeText(week.friday)}`);
 }
 
 const langName = (l: string) => LANGUAGE[l] ?? ottLanguage(l);
