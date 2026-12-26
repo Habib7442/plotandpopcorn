@@ -27,10 +27,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const card = headlineCards(buildSeries(data.rows))[0];
   const first = card?.values[0];
   return buildMetadata({
-    title: pageTitle(lastDay > 0 ? `${m.title} box office collection day ${lastDay}` : `${m.title} box office collection`, s.site_name),
-    description: first
+    title: m.tracker_seo_title || pageTitle(lastDay > 0 ? `${m.title} box office collection day ${lastDay}` : `${m.title} box office collection`, s.site_name),
+    description: m.tracker_meta_description || (first
       ? `Day-wise box office of ${m.title}: India net estimate ${money(first.amount, first.unit)} after ${card.dayNumber} ${card.dayNumber === 1 ? "day" : "days"} (${first.publisher}) and makers' claims, each labelled with its source.`
-      : `Day-wise box office collection of ${m.title}, with every figure labelled and sourced.`,
+      : `Day-wise box office collection of ${m.title}, with every figure labelled and sourced.`),
     path: paths.tracker(m.slug),
     // Indexable once it has at least one live figure (public prd 9.7).
     noindex: data.rows.length === 0,

@@ -36,7 +36,7 @@ export function OttStatus({ r }: { r: Pick<OttRelease, "confirmed" | "platform_n
   );
 }
 
-function OttCard({ r }: { r: OttRelease }) {
+export function OttCard({ r }: { r: OttRelease }) {
   return (
     <li
       data-f-item=""
@@ -77,7 +77,11 @@ function PlatformGroups({ rows }: { rows: OttRelease[] }) {
     <div className="space-y-5">
       {byPlatform(rows).map(([platform, list]) => (
         <div key={platform} data-f-group="">
-          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">{platform}</h3>
+          <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted">
+            <Link href={paths.platform(list[0].platform_slug)} className="hover:text-text hover:underline">
+              {platform}
+            </Link>
+          </h3>
           <ul className="grid gap-3 md:grid-cols-2">
             {list.map((r) => (
               <OttCard key={r.id} r={r} />

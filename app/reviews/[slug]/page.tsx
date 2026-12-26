@@ -26,10 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const n = data.reviews.length;
   const videos = data.reviews.filter((r) => r.youtube_id).length;
   return buildMetadata({
-    title: pageTitle(`${m.title} review roundup: what critics say`, s.site_name),
-    description: n
+    title: m.roundup_seo_title || pageTitle(`${m.title} review roundup: what critics say`, s.site_name),
+    description: m.roundup_meta_description || (n
       ? `What ${n} ${n === 1 ? "reviewer" : "reviewers"} said about ${m.title}${c.total ? `: ${c.positive} positive, ${c.mixed} mixed, ${c.negative} negative` : ""}, with a line from each review${videos ? " and the video reviews to watch" : ""}.`
-      : `Critics' reviews of ${m.title}, summed up in a line each with links to the full reviews.`,
+      : `Critics' reviews of ${m.title}, summed up in a line each with links to the full reviews.`),
     path: paths.roundup(m.slug),
     noindex: data.reviews.length === 0,
     ogType: "article",

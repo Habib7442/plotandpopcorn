@@ -19,6 +19,7 @@ export const paths = {
   roundup: (slug: string) => `/reviews/${slug}`,
   ottThisWeek: () => "/ott/this-week",
   ottWeek: (friday: string) => `/ott/week/${friday}`,
+  platform: (slug: string) => `/ott/${slug}`,
   releases: () => "/releases",
   /** month = "2027-01" → /releases/january-2027 */
   releasesMonth: (month: string) => `/releases/${monthSlug(month)}`,

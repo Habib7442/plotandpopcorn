@@ -28,10 +28,12 @@ export const tags = {
   mood: (slug: string) => `mood:${slug}`,
   songsCurrent: "songs:current",
   songsWeek: (monday: string) => `songs:week:${monday}`,
+  platforms: "platforms",
+  platform: (slug: string) => `platform:${slug}`,
 };
 
 const TAG_RE =
-  /^(settings|home|posts:list|movies:list|corrections|redirects|sitemap|ig|trackers:list|roundups:list|ott:current|releases:current|moods|songs:current|(?:ott|songs):week:\d{4}-\d{2}-\d{2}|releases:\d{4}-\d{2}|(post|category|movie|person|tracker|roundup|mood|edition):[a-z0-9-]{1,80})$/;
+  /^(settings|home|posts:list|movies:list|corrections|redirects|sitemap|ig|trackers:list|roundups:list|ott:current|releases:current|moods|songs:current|platforms|(?:ott|songs):week:\d{4}-\d{2}-\d{2}|releases:\d{4}-\d{2}|(post|category|movie|person|tracker|roundup|mood|edition|platform):[a-z0-9-]{1,80})$/;
 
 /** Only known tag patterns are accepted from /api/revalidate (public prd 21.1). */
 export const isKnownTag = (tag: string) => TAG_RE.test(tag);
@@ -54,8 +56,10 @@ export function tagsForPath(path: string): string[] {
   if ((m = /^\/box-office\/([a-z0-9-]+)$/.exec(path))) return [tags.tracker(m[1]), tags.trackersList, tags.movie(m[1]), tags.home, tags.sitemap, tags.corrections];
   if (path === "/reviews") return [tags.roundupsList, tags.home];
   if ((m = /^\/reviews\/([a-z0-9-]+)$/.exec(path))) return [tags.roundup(m[1]), tags.roundupsList, tags.movie(m[1]), tags.home, tags.sitemap, tags.corrections];
-  if (path === "/ott/this-week") return [tags.ottCurrent, tags.home];
+  if (path === "/ott/this-week") return [tags.ottCurrent, tags.home, tags.platforms];
   if ((m = /^\/ott\/week\/(\d{4}-\d{2}-\d{2})$/.exec(path))) return [tags.ottWeek(m[1]), tags.ottCurrent, tags.sitemap];
+  // Platform pages (/ott/{slug}): name and logo changes; their rows also carry ott:current and movies:list.
+  if ((m = /^\/ott\/([a-z0-9-]+)$/.exec(path))) return [tags.platform(m[1]), tags.platforms, tags.sitemap];
   if (path === "/releases") return [tags.releasesCurrent, tags.home];
   if ((m = /^\/releases\/([a-z]+-\d{4})$/.exec(path))) {
     const month = parseMonthSlug(m[1]);

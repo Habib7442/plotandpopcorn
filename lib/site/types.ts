@@ -106,6 +106,11 @@ export type Movie = {
   poster: Media;
   backdrop: Media;
   og_image: Media;
+  /** Public PRD change S9: optional overrides for the tracker and roundup pages. */
+  tracker_seo_title: string | null;
+  tracker_meta_description: string | null;
+  roundup_seo_title: string | null;
+  roundup_meta_description: string | null;
 };
 
 export type MovieCardData = Pick<Movie, "id" | "slug" | "title" | "year" | "kind" | "industry" | "release_status" | "release_date_india" | "release_date_precision" | "poster">;
@@ -320,3 +325,5 @@ export type HomepageSlot = {
   override_title: string | null;
   position: number;
 };
+
+export type Platform = { id: string; name: string; slug: string; website_domain: string | null; sort_order: number; logo: Media };

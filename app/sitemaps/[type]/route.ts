@@ -8,8 +8,9 @@ import { peopleForSitemap, personIndexable } from "@/lib/site/queries/people";
 import { getCategories } from "@/lib/site/queries/settings";
 import { editionsForSitemap, listRoundups, listTrackers } from "@/lib/site/queries/release";
 import { moodsForSitemap } from "@/lib/site/queries/discovery";
+import { getPlatformPage, listPlatforms, platformPageEmpty } from "@/lib/site/queries/platforms";
 import { todayIST } from "@/lib/site/ist";
-import { monthsBetween } from "@/lib/site/week";
+import { monthsBetween, weekStart } from "@/lib/site/week";
 import { tags } from "@/lib/site/tags";
 import { urlset, xmlResponse } from "@/lib/site/xml";
 import { SITEMAP_TYPES, type SitemapType } from "./types";
@@ -69,7 +70,10 @@ async function sitemapXml(type: SitemapType): Promise<string> {
         .map(({ e, path }) => ({ loc: absoluteUrl(path), lastmod: e.updated_at })),
     );
   }
-  const [cats, posts] = await Promise.all([getCategories(), postsForFeeds({ limit: 1 })]);
+  const today = todayIST();
+  const [cats, posts, platforms] = await Promise.all([getCategories(), postsForFeeds({ limit: 1 }), listPlatforms()]);
+  // Platform pages with something on them (empty ones are noindex).
+  const platformPages = (await Promise.all(platforms.map((p) => getPlatformPage(p.slug, weekStart(today), today)))).filter((d): d is NonNullable<typeof d> => d !== null && !platformPageEmpty(d));
   return urlset([
     { loc: absoluteUrl("/"), lastmod: posts[0]?.published_at },
     { loc: absoluteUrl(paths.news()) },
@@ -80,6 +84,7 @@ async function sitemapXml(type: SitemapType): Promise<string> {
     { loc: absoluteUrl(paths.moods()) },
     { loc: absoluteUrl(paths.songsThisWeek()) },
     { loc: absoluteUrl(paths.corrections()) },
+    ...platformPages.map((d) => ({ loc: absoluteUrl(paths.platform(d.platform.slug)) })),
     ...cats.map((c) => ({ loc: absoluteUrl(paths.category(c.slug)) })),
     ...TRUST_PAGES.map((p) => ({ loc: absoluteUrl(paths.page(p)) })),
   ]);
