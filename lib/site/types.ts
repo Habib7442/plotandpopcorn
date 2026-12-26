@@ -91,7 +91,11 @@ export type Movie = {
   official_links: Record<string, string>;
   verdict_md: string | null;
   has_tracker: boolean;
+  tracker_intro_md: string | null;
+  tracker_updated_at: string | null;
   has_roundup: boolean;
+  roundup_intro_md: string | null;
+  roundup_updated_at: string | null;
   published_at: string | null;
   modified_at: string | null;
   seo_title: string | null;
@@ -158,3 +162,83 @@ export type Correction = { id: string; entity_type: string; entity_id: string; n
 
 /** Internal [[type:slug]] links resolved before rendering Markdown. */
 export type RefMap = Record<string, { title: string; path: string }>;
+
+// Release coverage views (admin migration 20261226100000_release_coverage.sql).
+
+export type BoxOfficeRow = {
+  id: string;
+  movie_id: string;
+  date: string;
+  day_number: number;
+  region: string;
+  metric: string;
+  language_version: string;
+  amount: number;
+  unit: string;
+  kind: string;
+  is_cumulative: boolean;
+  note: string | null;
+  went_live_at: string | null;
+  updated_at: string;
+  source_id: string;
+  source_url: string;
+  source_publisher: string;
+  source_type: string;
+};
+
+export type Review = {
+  id: string;
+  movie_id: string;
+  outlet: string;
+  critic_name: string | null;
+  url: string;
+  published_on: string | null;
+  rating_value: number | null;
+  rating_scale: number | null;
+  sentiment: "positive" | "mixed" | "negative";
+  verdict_line: string;
+  quote: string | null;
+  position: number;
+};
+
+export type OttRelease = {
+  id: string;
+  movie_id: string;
+  movie_slug: string;
+  movie_title: string;
+  kind: string;
+  year: number;
+  industry: string;
+  poster: Media;
+  platform_name: string;
+  platform_slug: string;
+  release_date: string | null;
+  date_precision: "day" | "month" | "tba";
+  release_type: string;
+  season_number: number | null;
+  languages: string[];
+  confirmed: boolean;
+  note: string | null;
+  source_url: string | null;
+  source_publisher: string | null;
+};
+
+export type Edition = {
+  id: string;
+  edition_type: "ott_week" | "songs_week" | "releases_month";
+  period_start: string;
+  title: string;
+  slug: string;
+  intro_md: string | null;
+  published_at: string | null;
+  updated_at: string;
+  seo_title: string | null;
+  meta_description: string | null;
+  canonical_url: string | null;
+  noindex: boolean;
+  og_image: Media;
+};
+
+export type EditionItem = { edition_id: string; ott_release_id: string | null; song_id: string | null; movie_id: string | null; position: number; note: string | null };
+
+export type SentimentCounts = { positive: number; mixed: number; negative: number; total: number };

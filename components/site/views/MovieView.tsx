@@ -16,6 +16,11 @@ import { SourceList } from "../SourceList";
 import { TitleCard } from "../TitleCard";
 import { WhereToWatch } from "../WhereToWatch";
 import { YouTubeFacade } from "../YouTubeFacade";
+import { HeadlineCards } from "../release/HeadlineCards";
+import { SentimentBar } from "../release/SentimentBar";
+import { buildSeries, headlineCards } from "@/lib/site/boxoffice";
+import { formatDate, formatDateTime, formatMonth } from "@/lib/site/ist";
+import { sentimentCounts } from "@/lib/site/queries/release";
 
 const CREW_ORDER = ["director", "music_director", "writer", "producer", "cinematographer", "editor", "other"];
 const LINK_LABEL: Record<string, string> = { website: "Official website", instagram: "Instagram", x: "X", youtube: "YouTube", facebook: "Facebook" };
@@ -144,6 +149,40 @@ export function MovieView({ data, refs }: { data: MoviePage; refs: RefMap }) {
             </section>
           )}
 
+          {/* 7. Box office snapshot */}
+          {m.has_tracker && data.boxOffice.length > 0 && (
+            <section aria-labelledby="box-office" className="space-y-3">
+              <h2 id="box-office" className="text-2xl font-bold">
+                Box office
+              </h2>
+              <HeadlineCards cards={headlineCards(buildSeries(data.boxOffice)).slice(0, 2)} compact />
+              {m.tracker_updated_at && <p className="text-sm text-muted">Updated {formatDateTime(m.tracker_updated_at)}</p>}
+              <Link href={paths.tracker(m.slug)} className="inline-block font-semibold text-link underline">
+                Full box office tracker
+              </Link>
+            </section>
+          )}
+
+          {/* 8. Reviews snapshot */}
+          {m.has_roundup && data.reviews.length > 0 && (
+            <section aria-labelledby="reviews" className="space-y-3">
+              <h2 id="reviews" className="text-2xl font-bold">
+                What critics say
+              </h2>
+              <SentimentBar counts={sentimentCounts(data.reviews)} />
+              <ul className="space-y-2">
+                {data.reviews.slice(0, 3).map((r) => (
+                  <li key={r.id}>
+                    <strong>{r.outlet}:</strong> {r.verdict_line}
+                  </li>
+                ))}
+              </ul>
+              <Link href={paths.roundup(m.slug)} className="inline-block font-semibold text-link underline">
+                All {data.reviews.length} {data.reviews.length === 1 ? "review" : "reviews"}
+              </Link>
+            </section>
+          )}
+
           {/* 9. Cast and crew */}
           {data.credits.length > 0 && (
             <section aria-labelledby="cast">
@@ -216,6 +255,17 @@ export function MovieView({ data, refs }: { data: MoviePage; refs: RefMap }) {
               Where to watch
             </h2>
             <WhereToWatch rows={data.availability} upcoming={upcoming} />
+            {data.ott.length > 0 && (
+              <ul className="mt-4 space-y-1 border-t border-border pt-3 text-sm">
+                {data.ott.map((o) => (
+                  <li key={o.id}>
+                    {o.confirmed ? `Confirmed by ${o.platform_name}` : `Expected on ${o.platform_name}`}
+                    {o.release_date && o.date_precision !== "tba" ? `, ${o.date_precision === "day" ? formatDate(o.release_date) : formatMonth(o.release_date)}` : ", date to be announced"}
+                    {o.season_number ? ` (Season ${o.season_number})` : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
 
           {/* 12. Official links */}

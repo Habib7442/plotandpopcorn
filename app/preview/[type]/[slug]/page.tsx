@@ -1,12 +1,14 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { previewMovie, previewPerson, previewPost } from "@/lib/site/preview";
+import { previewEdition, previewMovie, previewPerson, previewPost } from "@/lib/site/preview";
 import { getSettings } from "@/lib/site/queries/settings";
 import { findRefs, resolveRefs } from "@/lib/site/queries/refs";
 import { cachedToday } from "@/lib/site/clock";
 import { PostView } from "@/components/site/views/PostView";
 import { MovieView } from "@/components/site/views/MovieView";
 import { PersonView } from "@/components/site/views/PersonView";
+import { OttWeekView } from "@/components/site/views/OttWeekView";
+import { CalendarView } from "@/components/site/views/CalendarView";
 import { PageSkeleton } from "@/components/site/PageSkeleton";
 
 // Draft preview (public prd 7.5). proxy.ts rewrites /news/x?preview=… here and
@@ -72,6 +74,26 @@ async function PreviewBody({ params, searchParams }: Props) {
       <>
         <Banner />
         <PersonView data={data} settings={settings} refs={refs} today={today} />
+      </>
+    );
+  }
+  if (type === "edition") {
+    const data = token ? await previewEdition(token) : null;
+    if (!data) return <Expired />;
+    if (data.kind === "ott_week") {
+      const refs = await resolveRefs(findRefs(data.week.edition?.intro_md));
+      return (
+        <>
+          <Banner />
+          <OttWeekView week={data.week} current={false} refs={refs} />
+        </>
+      );
+    }
+    const [refs, today] = await Promise.all([resolveRefs(findRefs(data.data.edition?.intro_md)), cachedToday()]);
+    return (
+      <>
+        <Banner />
+        <CalendarView data={data.data} current={today.slice(0, 7)} refs={refs} />
       </>
     );
   }

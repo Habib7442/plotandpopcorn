@@ -6,6 +6,9 @@ import { postsForFeeds } from "@/lib/site/queries/posts";
 import { moviesForSitemap } from "@/lib/site/queries/movies";
 import { peopleForSitemap, personIndexable } from "@/lib/site/queries/people";
 import { getCategories } from "@/lib/site/queries/settings";
+import { editionsForSitemap, listRoundups, listTrackers } from "@/lib/site/queries/release";
+import { todayIST } from "@/lib/site/ist";
+import { monthsBetween } from "@/lib/site/week";
 import { tags } from "@/lib/site/tags";
 import { urlset, xmlResponse } from "@/lib/site/xml";
 import { SITEMAP_TYPES, type SitemapType } from "./types";
@@ -36,11 +39,34 @@ async function sitemapXml(type: SitemapType): Promise<string> {
         .map((p) => ({ loc: absoluteUrl(paths.person(p.person.slug)), lastmod: p.person.published_at })),
     );
   }
+  if (type === "trackers") {
+    // Only trackers with at least one live figure are indexable (public prd 9.7).
+    const trackers = await listTrackers();
+    return urlset(trackers.filter((t) => t.lastDate).map((t) => ({ loc: absoluteUrl(paths.tracker(t.movie.slug)), lastmod: t.movie.tracker_updated_at })));
+  }
+  if (type === "reviews") {
+    const roundups = await listRoundups();
+    return urlset(roundups.filter((r) => r.counts.total > 0).map((r) => ({ loc: absoluteUrl(paths.roundup(r.movie.slug)), lastmod: r.movie.roundup_updated_at })));
+  }
+  if (type === "editions") {
+    // Published editions only (the view hides the rest); months outside the calendar's range 404.
+    const month = todayIST().slice(0, 7);
+    const editions = await editionsForSitemap();
+    return urlset(
+      editions
+        .map((e) => ({ e, path: e.edition_type === "ott_week" ? paths.ottWeek(e.period_start) : paths.releasesMonth(e.period_start.slice(0, 7)) }))
+        .filter(({ e, path }) => !e.noindex && own(e.canonical_url, path) && (e.edition_type === "ott_week" || Math.abs(monthsBetween(month, e.period_start.slice(0, 7))) <= 12))
+        .map(({ e, path }) => ({ loc: absoluteUrl(path), lastmod: e.updated_at })),
+    );
+  }
   const [cats, posts] = await Promise.all([getCategories(), postsForFeeds({ limit: 1 })]);
   return urlset([
     { loc: absoluteUrl("/"), lastmod: posts[0]?.published_at },
     { loc: absoluteUrl(paths.news()) },
     { loc: absoluteUrl(paths.movies()) },
+    { loc: absoluteUrl(paths.boxOffice()) },
+    { loc: absoluteUrl(paths.reviews()) },
+    { loc: absoluteUrl(paths.ottThisWeek()) },
     ...cats.map((c) => ({ loc: absoluteUrl(paths.category(c.slug)) })),
     ...TRUST_PAGES.map((p) => ({ loc: absoluteUrl(paths.page(p)) })),
   ]);

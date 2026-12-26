@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { must, readAll, siteDb } from "../client";
 import { tags } from "../tags";
-import type { Availability, Correction, Credit, Movie, MovieCardData, MovieSource, PostCardData } from "../types";
+import type { Availability, BoxOfficeRow, Correction, Credit, Movie, MovieCardData, MovieSource, OttRelease, PostCardData, Review } from "../types";
 
 export const MOVIE_PAGE_SIZE = 24;
 const CARD_COLUMNS = "id, slug, title, year, kind, industry, release_status, release_date_india, release_date_precision, poster";
@@ -30,6 +30,12 @@ export type MoviePage = {
   availability: Availability[];
   posts: PostCardData[];
   corrections: Correction[];
+  /** Live box office rows (only when the tracker is published). */
+  boxOffice: BoxOfficeRow[];
+  /** Live review lines (only when the roundup is published). */
+  reviews: Review[];
+  /** OTT release dates for this title. */
+  ott: OttRelease[];
 };
 
 export async function getMoviePage(slug: string): Promise<MoviePage | null> {
@@ -39,12 +45,17 @@ export async function getMoviePage(slug: string): Promise<MoviePage | null> {
   const db = siteDb();
   const movie = must(await db.from("movies").select("*").eq("slug", slug).maybeSingle(), "the movie") as Movie | null;
   if (!movie) return null;
-  const [sources, credits, availability, links, corrections] = await Promise.all([
+  cacheTag(tags.tracker(slug), tags.roundup(slug));
+  const none = Promise.resolve({ data: [], error: null });
+  const [sources, credits, availability, links, corrections, boxOffice, reviews, ott] = await Promise.all([
     db.from("movie_sources").select("*").eq("movie_id", movie.id).order("position"),
     db.from("movie_credits").select("*").eq("movie_id", movie.id).order("billing_order").order("person_name"),
     db.from("availability").select("*").eq("movie_id", movie.id).order("type"),
     db.from("post_movies").select("post_id").eq("movie_id", movie.id),
     db.from("corrections").select("*").eq("entity_id", movie.id).in("entity_type", ["movie", "tracker", "roundup"]).order("created_at", { ascending: false }),
+    movie.has_tracker ? db.from("box_office").select("*").eq("movie_id", movie.id).order("date").order("id").limit(1000) : none,
+    movie.has_roundup ? db.from("reviews").select("*").eq("movie_id", movie.id).order("position").limit(200) : none,
+    db.from("ott_releases").select("*").eq("movie_id", movie.id).order("release_date", { nullsFirst: false }).limit(20),
   ]);
   const postIds = (must(links, "linked posts") as { post_id: string }[]).map((l) => l.post_id);
   let posts: PostCardData[] = [];
@@ -68,6 +79,9 @@ export async function getMoviePage(slug: string): Promise<MoviePage | null> {
     availability: must(availability, "where to watch") as Availability[],
     posts,
     corrections: must(corrections, "corrections") as Correction[],
+    boxOffice: must(boxOffice, "box office figures") as BoxOfficeRow[],
+    reviews: must(reviews, "reviews") as Review[],
+    ott: must(ott, "OTT dates") as OttRelease[],
   };
 }
 

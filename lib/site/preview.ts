@@ -5,13 +5,14 @@ import { must } from "./client";
 import type { MoviePage } from "./queries/movies";
 import type { PersonPage } from "./queries/people";
 import type { PostPage } from "./queries/posts";
-import type { Availability, Credit, Media, Movie, Person, Post, PostCardData, PostSource } from "./types";
+import { getOttWeek, getReleaseMonth, type OttWeek, type ReleaseMonth } from "./queries/release";
+import type { Availability, Credit, Edition, EditionItem, Media, Movie, Person, Post, PostCardData, PostSource } from "./types";
 
 // Draft previews (public prd 7.5, admin prd 12.4). Server only, never cached.
 // The token is checked against preview_tokens.token_hash, which is
 // HMAC-SHA256(PREVIEW_TOKEN_PEPPER, token) in hex: the same as the admin.
 
-export type PreviewType = "post" | "movie" | "person";
+export type PreviewType = "post" | "movie" | "person" | "edition";
 
 function serviceDb() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -181,6 +182,9 @@ export async function previewMovie(token: string): Promise<MoviePage | null> {
     availability: await previewAvailability(db, id),
     posts: [],
     corrections: [],
+    boxOffice: [],
+    reviews: [],
+    ott: [],
   };
 }
 
@@ -219,4 +223,48 @@ export async function previewPerson(token: string): Promise<PersonPage | null> {
     };
   });
   return { person, credits, posts: [] as PostCardData[] };
+}
+
+export type EditionPreview = { kind: "ott_week"; week: OttWeek } | { kind: "releases_month"; data: ReleaseMonth };
+
+/**
+ * A draft weekly or monthly edition laid over the live rows for its period:
+ * the rows are what readers see today, the title, intro and picks are the draft's.
+ */
+export async function previewEdition(token: string): Promise<EditionPreview | null> {
+  const db = serviceDb();
+  const id = await checkToken(db, "edition", token);
+  if (!id) return null;
+  const e = must(await db.from("editions").select("*").eq("id", id).maybeSingle(), "the draft edition");
+  if (!e) return null;
+  const media = await mediaMap(db, [e.og_image_id]);
+  const edition: Edition = {
+    id: e.id,
+    edition_type: e.edition_type,
+    period_start: e.period_start,
+    title: e.title,
+    slug: e.slug,
+    intro_md: e.intro_md,
+    published_at: e.published_at,
+    updated_at: e.updated_at,
+    seo_title: e.seo_title,
+    meta_description: e.meta_description,
+    canonical_url: e.canonical_url,
+    noindex: e.noindex,
+    og_image: media(e.og_image_id),
+  };
+  if (e.edition_type === "ott_week") {
+    const live = await getOttWeek(e.period_start);
+    const items = must(await db.from("edition_items").select("edition_id, ott_release_id, song_id, movie_id, position, note").eq("edition_id", id).order("position"), "top picks") as EditionItem[];
+    const picks = items.flatMap((i) => {
+      const release = live.rows.find((r) => r.id === i.ott_release_id);
+      return release ? [{ ...i, release }] : [];
+    });
+    return { kind: "ott_week", week: { ...live, edition, picks } };
+  }
+  if (e.edition_type === "releases_month") {
+    const live = await getReleaseMonth(String(e.period_start).slice(0, 7));
+    return { kind: "releases_month", data: { ...live, edition } };
+  }
+  return null;
 }

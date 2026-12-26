@@ -1,3 +1,5 @@
+import { monthSlug } from "./week";
+
 // The one place that builds public URLs (public prd 6.3). Keep in step with
 // the admin's lib/admin/editor.ts publicPath() and public.public_path() in SQL.
 
@@ -11,6 +13,15 @@ export const paths = {
   person: (slug: string) => `/people/${slug}`,
   search: (q?: string) => (q ? `/search?q=${encodeURIComponent(q)}` : "/search"),
   page: (slug: string) => `/${slug}`,
+  boxOffice: (page = 1) => (page > 1 ? `/box-office?page=${page}` : "/box-office"),
+  tracker: (slug: string) => `/box-office/${slug}`,
+  reviews: (page = 1) => (page > 1 ? `/reviews?page=${page}` : "/reviews"),
+  roundup: (slug: string) => `/reviews/${slug}`,
+  ottThisWeek: () => "/ott/this-week",
+  ottWeek: (friday: string) => `/ott/week/${friday}`,
+  releases: () => "/releases",
+  /** month = "2027-01" → /releases/january-2027 */
+  releasesMonth: (month: string) => `/releases/${monthSlug(month)}`,
 };
 
 export function refPath(type: string, slug: string): string {

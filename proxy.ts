@@ -50,6 +50,13 @@ const GONE_HTML = `<!doctype html><html lang="en-IN"><head><meta charset="utf-8"
 <style>body{font-family:system-ui,sans-serif;max-width:36rem;margin:15vh auto;padding:0 1rem;text-align:center;color:#1c1915;background:#fbf8f2}a{color:#8a4b00}@media(prefers-color-scheme:dark){body{color:#f4efe6;background:#14120f}a{color:#ffd36b}}</style></head>
 <body><h1>This page was removed.</h1><p>It's no longer on the site.</p><p><a href="/">Go to the home page</a> · <a href="/news">Latest news</a></p></body></html>`;
 
+function previewRewrite(url: URL) {
+  const res = NextResponse.rewrite(url);
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  res.headers.set("Cache-Control", "private, no-store");
+  return res;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
@@ -60,10 +67,15 @@ export async function proxy(request: NextRequest) {
       const url = request.nextUrl.clone();
       url.pathname = `/preview/${PREVIEW_PREFIX[m[1]]}/${m[2]}`;
       url.search = `?token=${encodeURIComponent(token)}`;
-      const res = NextResponse.rewrite(url);
-      res.headers.set("X-Robots-Tag", "noindex, nofollow");
-      res.headers.set("Cache-Control", "private, no-store");
-      return res;
+      return previewRewrite(url);
+    }
+    // Weekly and monthly editions: /ott/week/{friday}, /releases/{month-yyyy}.
+    const ed = /^\/(?:ott\/week\/(\d{4}-\d{2}-\d{2})|releases\/([a-z]+-\d{4}))$/.exec(pathname);
+    if (ed) {
+      const url = request.nextUrl.clone();
+      url.pathname = `/preview/edition/${ed[1] ?? ed[2]}`;
+      url.search = `?token=${encodeURIComponent(token)}`;
+      return previewRewrite(url);
     }
   }
 

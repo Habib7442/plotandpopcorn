@@ -86,6 +86,23 @@ export const SOURCE_FIELD = map([
   ["other", "Other"],
 ]);
 
+export const OTT_TYPE = map([
+  ["film_premiere", "Film premiere"],
+  ["film_after_theatres", "After theatres"],
+  ["new_series", "New series"],
+  ["new_season", "New season"],
+  ["documentary", "Documentary"],
+  ["special", "Special"],
+]);
+
+export const BO_REGION = map([["india", "India"], ["overseas", "Overseas"], ["worldwide", "Worldwide"]]);
+export const BO_METRIC = map([["net", "net"], ["gross", "gross"]]);
+export const BO_LANGUAGE = map([["all", "All languages"], ["hindi", "Hindi"], ["telugu", "Telugu"], ["tamil", "Tamil"], ["malayalam", "Malayalam"], ["kannada", "Kannada"], ["other", "Other languages"]]);
+export const SENTIMENT = map([["positive", "Positive"], ["mixed", "Mixed"], ["negative", "Negative"]]);
+
+/** OTT languages are stored as lower-case names ("hindi"). */
+export const ottLanguage = (l: string) => l.charAt(0).toUpperCase() + l.slice(1);
+
 export const label = (dict: Record<string, string>, value: string | null | undefined) => (value ? (dict[value] ?? value.replace(/_/g, " ")) : "");
 
 /** "2 h 34 min" */

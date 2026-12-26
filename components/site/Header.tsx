@@ -10,6 +10,10 @@ import { ThemeToggle } from "./ThemeToggle";
 const NAV = [
   { href: "/news", label: "News" },
   { href: "/movies", label: "Movies" },
+  { href: "/ott/this-week", label: "OTT" },
+  { href: "/box-office", label: "Box office" },
+  { href: "/reviews", label: "Reviews" },
+  { href: "/releases", label: "Releases" },
 ];
 
 export function Header({ siteName }: { siteName: string }) {
@@ -54,11 +58,11 @@ export function Header({ siteName }: { siteName: string }) {
           <Image src="/brand/logo-dark.png" alt={siteName} width={521} height={108} loading="eager" className="hidden h-7 w-auto md:h-8 dark:block" />
         </Link>
 
-        <nav aria-label="Main" className="hidden md:block">
+        <nav aria-label="Main" className="hidden lg:block">
           <ul className="flex items-center gap-1">
             {NAV.map((n) => (
               <li key={n.href}>
-                <Link href={n.href} className="inline-flex min-h-11 items-center rounded-full px-4 font-medium hover:bg-surface-2">
+                <Link href={n.href} className="inline-flex min-h-11 items-center rounded-full px-3 font-medium hover:bg-surface-2">
                   {n.label}
                 </Link>
               </li>
@@ -81,7 +85,7 @@ export function Header({ siteName }: { siteName: string }) {
         <ThemeToggle />
         <button
           type="button"
-          className="inline-flex min-h-11 items-center rounded-full border border-border px-4 font-medium md:hidden"
+          className="inline-flex min-h-11 items-center rounded-full border border-border px-4 font-medium lg:hidden"
           aria-expanded={menuOpen}
           aria-controls={menuId}
           onClick={() => setMenuOpen((v) => !v)}
@@ -112,7 +116,7 @@ export function Header({ siteName }: { siteName: string }) {
       )}
 
       {menuOpen && (
-        <nav id={menuId} aria-label="Main" className="border-t border-border md:hidden">
+        <nav id={menuId} aria-label="Main" className="border-t border-border lg:hidden">
           <ul className="mx-auto max-w-[1200px] px-2 py-2">
             {NAV.map((n) => (
               <li key={n.href}>
