@@ -25,8 +25,24 @@ export async function getSettings(): Promise<Settings> {
   return {
     ...row,
     tagline: row.tagline || FALLBACK.tagline,
-    social_links: { ...FALLBACK.social_links, ...(row.social_links ?? {}) },
+    // Admin values win; a key saved empty removes that link (the fallback only
+    // fills keys that were never saved).
+    social_links: Object.fromEntries(
+      Object.entries({ ...FALLBACK.social_links, ...(row.social_links ?? {}) }).filter(([, url]) => typeof url === "string" && url.startsWith("https://")),
+    ),
   };
+}
+
+const SOCIAL_LABELS: [key: string, label: string][] = [
+  ["instagram", "Instagram"],
+  ["youtube", "YouTube"],
+  ["x", "X"],
+  ["facebook", "Facebook"],
+];
+
+/** The social profiles that are set, in a fixed order. */
+export function socialProfiles(s: Settings): { key: string; label: string; url: string }[] {
+  return SOCIAL_LABELS.flatMap(([key, label]) => (s.social_links[key] ? [{ key, label, url: s.social_links[key] }] : []));
 }
 
 export async function getCategories(): Promise<Category[]> {

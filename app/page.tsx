@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { Organization, WebSite, WithContext } from "schema-dts";
 import { homeStories } from "@/lib/site/queries/posts";
-import { getSettings } from "@/lib/site/queries/settings";
+import { getSettings, socialProfiles } from "@/lib/site/queries/settings";
 import { listMovies } from "@/lib/site/queries/movies";
 import { absoluteUrl } from "@/lib/site/env";
 import { paths } from "@/lib/site/paths";
@@ -35,7 +35,7 @@ export default async function HomePage() {
       name: s.site_name,
       url: absoluteUrl("/"),
       logo: absoluteUrl("/logo.png"),
-      ...(s.social_links.instagram ? { sameAs: [s.social_links.instagram] } : {}),
+      ...(socialProfiles(s).length ? { sameAs: socialProfiles(s).map((p) => p.url) } : {}),
     },
   ];
 

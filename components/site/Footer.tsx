@@ -1,3 +1,4 @@
+import { socialProfiles } from "@/lib/site/queries/settings";
 import Link from "next/link";
 import { SITE_URL } from "@/lib/site/env";
 import type { Settings } from "@/lib/site/types";
@@ -14,19 +15,23 @@ export const TRUST_LINKS = [
 ];
 
 export function Footer({ settings, year }: { settings: Settings; year: number }) {
-  const instagram = settings.social_links.instagram;
+  const social = socialProfiles(settings);
   return (
     <footer className="mt-16 border-t border-border bg-surface">
       <div className="mx-auto grid max-w-[1200px] gap-8 px-4 py-10 md:grid-cols-[1.2fr_2fr]">
         <div className="space-y-2">
           <p className="font-display text-xl font-bold">{settings.site_name}</p>
           {settings.tagline && <p className="text-muted">{settings.tagline}</p>}
-          {instagram && (
-            <p>
-              <a href={instagram} rel="noopener" className="font-medium text-link underline">
-                Instagram
-              </a>
-            </p>
+          {social.length > 0 && (
+            <ul className="flex flex-wrap gap-x-4 gap-y-1">
+              {social.map((p) => (
+                <li key={p.key}>
+                  <a href={p.url} rel="noopener me" className="font-medium text-link underline">
+                    {p.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
         <nav aria-label="Site information">

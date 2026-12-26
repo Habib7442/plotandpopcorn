@@ -24,11 +24,13 @@ export async function getTrustPage(slug: string, settings: Settings): Promise<Tr
     }),
   );
   const email = settings.takedown_email ?? "";
+  const instagram = settings.social_links.instagram ?? "";
   const fill = (s: string) =>
-    s
+    // Lines that need the Instagram link are dropped when none is set.
+    (instagram ? s : s.split(/\r?\n/).filter((line) => !line.includes("{instagram}")).join("\n"))
       .replaceAll("{site_name}", settings.site_name)
       .replaceAll("{email}", email ? `[${email}](mailto:${email})` : "the email address on our Contact page")
       .replaceAll("{ai_note}", settings.default_ai_note)
-      .replaceAll("{instagram}", settings.social_links.instagram ?? "");
+      .replaceAll("{instagram}", instagram);
   return { slug, title: fill(meta.title ?? slug), description: fill(meta.description ?? ""), updated: meta.updated ?? "", body: fill(m[2]) };
 }
