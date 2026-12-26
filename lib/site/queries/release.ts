@@ -25,15 +25,22 @@ async function linkedPosts(db: Db, movieId: string, limit = 6): Promise<PostCard
   const links = must(await db.from("post_movies").select("post_id").eq("movie_id", movieId), "linked posts") as { post_id: string }[];
   if (!links.length) return [];
   cacheTag(tags.postsList);
-  const rows = must(
-    await db
-      .from("posts")
-      .select("id, slug, title, answer_line, published_at, category_slug, category_name, cover, featured")
-      .in("id", links.map((l) => l.post_id).slice(0, 100))
-      .order("published_at", { ascending: false })
-      .limit(limit),
-    "linked posts",
-  ) as Omit<PostCardData, "movie">[];
+  // Newest `limit` from each batch of ids, then the newest `limit` overall.
+  const rows = (
+    await inBatches(links.map((l) => l.post_id), async (ids) =>
+      must(
+        await db
+          .from("posts")
+          .select("id, slug, title, answer_line, published_at, category_slug, category_name, cover, featured")
+          .in("id", ids)
+          .order("published_at", { ascending: false })
+          .limit(limit),
+        "linked posts",
+      ) as Omit<PostCardData, "movie">[],
+    )
+  )
+    .sort((a, b) => (b.published_at ?? "").localeCompare(a.published_at ?? ""))
+    .slice(0, limit);
   return rows.map((r) => ({ ...r, movie: null }));
 }
 
@@ -76,7 +83,7 @@ export type TrackerSummary = {
   cards: HeadlineCard[];
 };
 
-/** Every published tracker with its latest figures, most recently updated first. */
+/** Every published tracker with its latest figures, newest figure first (the order /box-office shows). */
 export async function listTrackers(): Promise<TrackerSummary[]> {
   "use cache";
   cacheTag(tags.trackersList);

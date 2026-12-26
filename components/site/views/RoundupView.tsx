@@ -42,7 +42,8 @@ export function ReviewLine({ review: r }: { review: Review }) {
       <p>{r.verdict_line}</p>
       {r.quote && (
         <p className="text-muted">
-          &ldquo;{r.quote},&rdquo; wrote {r.outlet}.
+          &ldquo;{r.quote}
+          {/[.!?…]$/.test(r.quote.trim()) ? "" : ","}&rdquo; wrote {r.outlet}.
         </p>
       )}
       <a href={r.url} rel="noopener" className="inline-block text-sm font-semibold text-link underline">
