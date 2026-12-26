@@ -195,10 +195,13 @@ export type Review = {
   published_on: string | null;
   rating_value: number | null;
   rating_scale: number | null;
-  sentiment: "positive" | "mixed" | "negative";
+  /** Video reviews may leave it empty. */
+  sentiment: "positive" | "mixed" | "negative" | null;
   verdict_line: string;
   quote: string | null;
   position: number;
+  /** Set for video reviews: the line's URL is this YouTube video. */
+  youtube_id: string | null;
 };
 
 export type OttRelease = {

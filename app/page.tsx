@@ -60,7 +60,7 @@ export default async function HomePage() {
   ]);
   const running = splitTrackers(trackers, today).running.slice(0, 3);
   const since = addDays(today, -14);
-  const freshRoundups = roundups.filter((r) => r.counts.total > 0 && (r.movie.roundup_updated_at ?? "").slice(0, 10) >= since).slice(0, 3);
+  const freshRoundups = roundups.filter((r) => r.reviewCount > 0 && (r.movie.roundup_updated_at ?? "").slice(0, 10) >= since).slice(0, 3);
   const ottItems = [...ottWeek.rows].sort((a, b) => a.platform_name.localeCompare(b.platform_name)).slice(0, 8);
   const ld: WithContext<WebSite | Organization>[] = [
     { "@context": "https://schema.org", "@type": "WebSite", name: s.site_name, url: absoluteUrl("/") },

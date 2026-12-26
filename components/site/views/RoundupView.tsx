@@ -12,10 +12,11 @@ import { JsonLd } from "../JsonLd";
 import { Markdown } from "../Markdown";
 import { PostCard } from "../PostCard";
 import { WhereToWatch } from "../WhereToWatch";
+import { YouTubeFacade } from "../YouTubeFacade";
 import { MovieChip } from "../release/MovieChip";
 import { SentimentBar } from "../release/SentimentBar";
 
-const SENTIMENT_CLASS: Record<Review["sentiment"], string> = {
+const SENTIMENT_CLASS: Record<NonNullable<Review["sentiment"]>, string> = {
   positive: "border-[#2f7d32] text-[#2f7d32]",
   mixed: "border-[#8a6100] text-[#8a6100]",
   negative: "border-accent-2 text-accent-2",
@@ -34,7 +35,7 @@ export function ReviewLine({ review: r }: { review: Review }) {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <strong className="text-lg">{r.outlet}</strong>
         {r.critic_name && <span className="text-muted">{r.critic_name}</span>}
-        <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${SENTIMENT_CLASS[r.sentiment]}`}>{label(SENTIMENT, r.sentiment)}</span>
+        {r.sentiment && <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${SENTIMENT_CLASS[r.sentiment]}`}>{label(SENTIMENT, r.sentiment)}</span>}
         {score && <span className="text-sm font-semibold">{score}</span>}
         {r.published_on && <span className="text-sm text-muted">{formatDate(r.published_on)}</span>}
       </p>
@@ -51,10 +52,31 @@ export function ReviewLine({ review: r }: { review: Review }) {
   );
 }
 
+/** A video review: click-to-load YouTube embed, the creator, our one-line summary. */
+export function VideoReview({ review: r }: { review: Review }) {
+  return (
+    <li className="space-y-3">
+      <YouTubeFacade id={r.youtube_id!} title={`${r.outlet} reviews the film`} label="Play video review" />
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <strong>{r.outlet}</strong>
+        {r.critic_name && <span className="text-muted">{r.critic_name}</span>}
+        {r.sentiment && <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${SENTIMENT_CLASS[r.sentiment]}`}>{label(SENTIMENT, r.sentiment)}</span>}
+        {r.published_on && <span className="text-sm text-muted">{formatDate(r.published_on)}</span>}
+      </p>
+      <p>{r.verdict_line}</p>
+      <a href={r.url} rel="noopener" className="inline-block text-sm font-semibold text-link underline">
+        Watch on YouTube
+      </a>
+    </li>
+  );
+}
+
 /** Reviews roundup (public prd 9.9), for the live page and the draft preview. */
 export function RoundupView({ data, refs, siteName }: { data: RoundupPage; refs: RefMap; siteName: string }) {
   const { movie: m, reviews } = data;
   const counts = sentimentCounts(reviews);
+  const written = reviews.filter((r) => !r.youtube_id);
+  const videos = reviews.filter((r) => r.youtube_id);
   const url = absoluteUrl(paths.roundup(m.slug));
   const upcoming = m.release_status === "upcoming" || m.release_status === "announced";
 
@@ -91,23 +113,41 @@ export function RoundupView({ data, refs, siteName }: { data: RoundupPage; refs:
               At a glance
             </h2>
             <p className="mt-1 text-sm text-muted">
-              {counts.total} {counts.total === 1 ? "review" : "reviews"}. We don&apos;t average scores: outlets rate on different scales.
+              {[written.length ? `${written.length} written ${written.length === 1 ? "review" : "reviews"}` : "", videos.length ? `${videos.length} video ${videos.length === 1 ? "review" : "reviews"}` : ""].filter(Boolean).join(" and ")}
+              . We don&apos;t average scores: reviewers rate on different scales.
+              {counts.total < reviews.length && counts.total > 0 && " The bar counts the reviews that state a clear verdict."}
             </p>
             <div className="mt-3">
               <SentimentBar counts={counts} />
             </div>
           </section>
 
-          <section aria-labelledby="lines" className="mt-8">
-            <h2 id="lines" className="text-2xl font-bold">
-              What critics say
-            </h2>
-            <ul className="mt-2">
-              {reviews.map((r) => (
-                <ReviewLine key={r.id} review={r} />
-              ))}
-            </ul>
-          </section>
+          {written.length > 0 && (
+            <section aria-labelledby="lines" className="mt-8">
+              <h2 id="lines" className="text-2xl font-bold">
+                What critics say
+              </h2>
+              <ul className="mt-2">
+                {written.map((r) => (
+                  <ReviewLine key={r.id} review={r} />
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {videos.length > 0 && (
+            <section aria-labelledby="videos" className="mt-10">
+              <h2 id="videos" className="text-2xl font-bold">
+                Video reviews
+              </h2>
+              <p className="mt-1 text-sm text-muted">Reviews from creators&apos; own YouTube channels. Each summary is in our words; the video loads only when you press play.</p>
+              <ul className="mt-5 grid gap-8 sm:grid-cols-2">
+                {videos.map((r) => (
+                  <VideoReview key={r.id} review={r} />
+                ))}
+              </ul>
+            </section>
+          )}
         </>
       )}
 

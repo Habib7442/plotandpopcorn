@@ -46,7 +46,7 @@ async function sitemapXml(type: SitemapType): Promise<string> {
   }
   if (type === "reviews") {
     const roundups = await listRoundups();
-    return urlset(roundups.filter((r) => r.counts.total > 0).map((r) => ({ loc: absoluteUrl(paths.roundup(r.movie.slug)), lastmod: r.movie.roundup_updated_at })));
+    return urlset(roundups.filter((r) => r.reviewCount > 0).map((r) => ({ loc: absoluteUrl(paths.roundup(r.movie.slug)), lastmod: r.movie.roundup_updated_at })));
   }
   if (type === "editions") {
     // Published editions only (the view hides the rest); months outside the calendar's range 404.

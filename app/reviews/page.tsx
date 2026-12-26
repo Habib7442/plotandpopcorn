@@ -53,7 +53,7 @@ async function ReviewsBody({ searchParams }: Pick<Props, "searchParams">) {
         <p className="mt-8">No review roundups yet.</p>
       ) : (
         <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map(({ movie: m, counts }) => (
+          {shown.map(({ movie: m, counts, reviewCount }) => (
             <li key={m.id} className="flex gap-4 rounded-xl border border-border bg-surface p-3">
               <div className="w-20 shrink-0">
                 {m.poster ? <CoverImage media={m.poster} ratio="2/3" sizes="80px" /> : <TitleCard title={m.title} label={String(m.year)} ratio="2/3" />}
@@ -65,7 +65,7 @@ async function ReviewsBody({ searchParams }: Pick<Props, "searchParams">) {
                   </Link>
                 </h2>
                 <p className="text-sm text-muted">
-                  {counts.total} {counts.total === 1 ? "review" : "reviews"}
+                  {reviewCount} {reviewCount === 1 ? "review" : "reviews"}
                 </p>
                 <SentimentBar counts={counts} size="sm" />
               </div>

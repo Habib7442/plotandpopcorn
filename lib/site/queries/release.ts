@@ -37,9 +37,14 @@ async function linkedPosts(db: Db, movieId: string, limit = 6): Promise<PostCard
   return rows.map((r) => ({ ...r, movie: null }));
 }
 
+/** Counts by tone; total is the lines that state one (video reviews may not). */
 export function sentimentCounts(reviews: Pick<Review, "sentiment">[]): SentimentCounts {
-  const c = { positive: 0, mixed: 0, negative: 0, total: reviews.length };
-  for (const r of reviews) c[r.sentiment]++;
+  const c = { positive: 0, mixed: 0, negative: 0, total: 0 };
+  for (const r of reviews) {
+    if (!r.sentiment) continue;
+    c[r.sentiment]++;
+    c.total++;
+  }
   return c;
 }
 
@@ -135,7 +140,7 @@ export async function getRoundup(slug: string): Promise<RoundupPage | null> {
   };
 }
 
-export type RoundupSummary = { movie: MovieCardData & { roundup_updated_at: string | null }; counts: SentimentCounts };
+export type RoundupSummary = { movie: MovieCardData & { roundup_updated_at: string | null }; counts: SentimentCounts; reviewCount: number };
 
 export async function listRoundups(): Promise<RoundupSummary[]> {
   "use cache";
@@ -150,7 +155,10 @@ export async function listRoundups(): Promise<RoundupSummary[]> {
   const reviews = await inBatches(movies.map((m) => m.id), (ids) =>
     readAll<Pick<Review, "movie_id" | "sentiment">>((from, to) => db.from("reviews").select("movie_id, sentiment, id").in("movie_id", ids).order("id").range(from, to), "reviews"),
   );
-  return movies.map((movie) => ({ movie, counts: sentimentCounts(reviews.filter((r) => r.movie_id === movie.id)) }));
+  return movies.map((movie) => {
+    const mine = reviews.filter((r) => r.movie_id === movie.id);
+    return { movie, counts: sentimentCounts(mine), reviewCount: mine.length };
+  });
 }
 
 // ---------------------------------------------------------------------------
